@@ -95,6 +95,10 @@ export interface TrickEstimatorContext {
   readonly knowledge?: ExactKnowledge;
   readonly remainingTricks?: number;
   readonly leadingNow?: boolean;
+  /** 0=declarer, 1=behind declarer (left of declarer), 2=across, 3=before declarer (right). */
+  readonly relativeToDeclarer?: number;
+  /** True if this seat is on opening lead (seat right after dealer / declarer leads in Whist). */
+  readonly isOpeningLeader?: boolean;
 }
 
 export interface OpponentModel {
@@ -147,6 +151,7 @@ export function getUtilityWeights(
   roundNumber: number,
   isTiebreaker: boolean,
   activeDisruption: boolean = false,
+  matchAwareUtility: boolean = false,
 ): UtilityWeights {
   let leaderSeat: Seat | null = null;
   let leaderScore = -Infinity;
@@ -168,17 +173,39 @@ export function getUtilityWeights(
     }
   }
 
-  if (activeDisruption) {
-    return {
-      lambdaAvg: 0.22,
-      lambdaLead: matchPressure ? 0.38 : 0.16,
-      leaderSeat,
-    };
+  let lambdaAvg = activeDisruption ? 0.22 : 0.12;
+  let lambdaLead = activeDisruption
+    ? matchPressure
+      ? 0.38
+      : 0.16
+    : matchPressure
+      ? 0.25
+      : 0.08;
+
+  if (matchAwareUtility && leaderSeat !== null) {
+    const myScore = scores[mySeat];
+    const inLateMatch =
+      isTiebreaker ||
+      (settings.gameEndMode === 'rounds'
+        ? roundNumber >= Math.max(1, settings.targetRounds - 2)
+        : Math.max(myScore, leaderScore) >= settings.targetScore - 60);
+
+    if (inLateMatch) {
+      const margin = myScore - leaderScore;
+      if (margin >= 20) {
+        // Comfortably leading: prioritize own contract safety over risky opponent disruption
+        lambdaAvg *= 0.65;
+        lambdaLead = Math.max(0.05, lambdaLead * 0.75);
+      } else if (margin <= -20) {
+        // Trailing behind the leader: pressure the leader harder
+        lambdaLead = Math.min(0.55, lambdaLead * 1.35 + 0.06);
+      }
+    }
   }
 
   return {
-    lambdaAvg: 0.12,
-    lambdaLead: matchPressure ? 0.25 : 0.08,
+    lambdaAvg,
+    lambdaLead,
     leaderSeat,
   };
 }

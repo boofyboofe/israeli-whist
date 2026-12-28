@@ -37,6 +37,54 @@ const MAX_NODES_ULTRA_6 = 28_000;
 const MAX_NODES_ULTRA_7 = 22_000;
 const TT_MAX_ENTRIES = 65_536;
 
+// Deterministic 64-bit SplitMix64 Zobrist tables (zero runtime RNG)
+const MASK64 = 0xffffffffffffffffn;
+function makeZobristTables() {
+  let state = 0x9e3779b97f4a7c15n;
+  const nextU64 = (): bigint => {
+    state = (state + 0x9e3779b97f4a7c15n) & MASK64;
+    let z = state;
+    z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & MASK64;
+    z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & MASK64;
+    return (z ^ (z >> 31n)) & MASK64;
+  };
+  // cardHash[(seat * 4 + suit) * 13 + rank]
+  const cardHash = new BigUint64Array(4 * 4 * 13);
+  for (let i = 0; i < cardHash.length; i++) cardHash[i] = nextU64();
+  // tricksHash[seat * 14 + tricksWon]
+  const tricksHash = new BigUint64Array(4 * 14);
+  for (let i = 0; i < tricksHash.length; i++) tricksHash[i] = nextU64();
+  // leadSeatHash[seat]
+  const leadSeatHash = new BigUint64Array(4);
+  for (let i = 0; i < 4; i++) leadSeatHash[i] = nextU64();
+  return { cardHash, tricksHash, leadSeatHash };
+}
+
+const ZOBRIST = makeZobristTables();
+
+function computeZobristHash(
+  hands: Int32Array,
+  leadSeat: number,
+  tricksWon: Int32Array,
+): bigint {
+  let h = ZOBRIST.leadSeatHash[leadSeat];
+  for (let p = 0; p < 4; p++) {
+    h ^= ZOBRIST.tricksHash[p * 14 + tricksWon[p]];
+    const pBase = p * 4;
+    for (let s = 0; s < 4; s++) {
+      let m = hands[pBase + s];
+      const off = (pBase + s) * 13;
+      while (m !== 0) {
+        const lsb = m & -m;
+        const r = 31 - Math.clz32(lsb);
+        h ^= ZOBRIST.cardHash[off + r];
+        m ^= lsb;
+      }
+    }
+  }
+  return h;
+}
+
 interface SolverContext {
   readonly trumpIdx: number; // -1 for NT, 0..3 for suit
   readonly bids: readonly [number, number, number, number];
@@ -46,10 +94,13 @@ interface SolverContext {
   readonly lambdaLead: Float64Array;
   readonly leaderSeat: Int32Array;
   readonly tt: Map<string, Float64Array>;
+  readonly ztt: Map<bigint, Float64Array> | null;
+  readonly useZobrist: boolean;
   readonly maxNodes: number;
   readonly enableUpperBoundPruning: boolean;
   readonly useRolloutLeaf: boolean;
   readonly disruptionAware: boolean;
+  readonly exitCardAware: boolean;
   nodesVisited: number;
   budgetHit: boolean;
 }
@@ -234,6 +285,7 @@ function rolloutLeaf(
     ctx.declarer,
     ctx.gameMode,
     ctx.disruptionAware,
+    ctx.exitCardAware,
   );
   return scoresToUtilities(s0, s1, s2, s3, ctx);
 }
@@ -311,6 +363,7 @@ function orderMoves(
   curWinSuit: number,
   curWinRank: number,
   trumpIdx: number,
+  smartOrdering: boolean = false,
 ): void {
   if (count <= 1) return;
 
@@ -325,7 +378,7 @@ function orderMoves(
     if (trickPos === 0) {
       if (seeking) {
         // High cards first; slight preference for trump
-        p = r * 4 + (s === trumpIdx ? 2 : 0);
+        p = r * 4 + (s === trumpIdx ? (smartOrdering ? 10 : 2) : 0);
       } else {
         // Avoiding: lead lowest non-trump first
         p = (13 - r) * 4 + (s === trumpIdx ? -60 : 0);
@@ -341,8 +394,11 @@ function orderMoves(
       );
       if (seeking) {
         if (wins) {
-          // Cheapest winner first
-          p = 200 + (13 - r) * 4 + (s === trumpIdx && leadSuitIdx !== trumpIdx ? -2 : 0);
+          // Cheapest winner first; when smartOrdering, prioritize winning captures and trumps cleanly
+          p =
+            (smartOrdering ? 260 : 200) +
+            (13 - r) * 4 +
+            (s === trumpIdx && leadSuitIdx !== trumpIdx ? (smartOrdering ? 6 : -2) : 0);
         } else {
           // Lowest loser next
           p = 50 + (13 - r) * 4 + (s === trumpIdx ? -30 : 0);
@@ -350,10 +406,13 @@ function orderMoves(
       } else {
         if (!wins) {
           // Highest non-trump loser first
-          p = 200 + r * 4 + (s === trumpIdx ? -80 : 0);
+          p =
+            (smartOrdering ? 260 : 200) +
+            r * 4 +
+            (s === trumpIdx ? -80 : 0);
         } else {
-          // Forced to win: cheapest winner
-          p = 50 + (13 - r) * 4;
+          // Forced to win: cheapest winner (or highest in 4th seat when smartOrdering)
+          p = smartOrdering && trickPos === 3 ? 50 + r * 4 : 50 + (13 - r) * 4;
         }
       }
     }
@@ -439,11 +498,20 @@ function maxN(
 
   // Probe transposition table at trick boundaries
   let ttKey = '';
+  let zKey = 0n;
   if (trickPos === 0) {
-    ttKey = makeTTKey(hands, leadSeat, tricksWon);
-    const cached = ctx.tt.get(ttKey);
-    if (cached !== undefined) {
-      return cached;
+    if (ctx.useZobrist && ctx.ztt !== null) {
+      zKey = computeZobristHash(hands, leadSeat, tricksWon);
+      const cached = ctx.ztt.get(zKey);
+      if (cached !== undefined) {
+        return cached;
+      }
+    } else {
+      ttKey = makeTTKey(hands, leadSeat, tricksWon);
+      const cached = ctx.tt.get(ttKey);
+      if (cached !== undefined) {
+        return cached;
+      }
     }
   }
 
@@ -501,6 +569,7 @@ function maxN(
     curWinSuit,
     curWinRank,
     ctx.trumpIdx,
+    ctx.useZobrist,
   );
 
   let bestVec: Float64Array | null = null;
@@ -615,13 +684,14 @@ function maxN(
       : heuristicLeaf(hands, tricksWon, remainingTricks, ctx));
 
   // Store exact results in TT at trick boundaries
-  if (
-    trickPos === 0 &&
-    !ctx.budgetHit &&
-    !budgetBefore &&
-    ctx.tt.size < TT_MAX_ENTRIES
-  ) {
-    ctx.tt.set(ttKey, finalVec);
+  if (trickPos === 0 && !ctx.budgetHit && !budgetBefore) {
+    if (ctx.useZobrist && ctx.ztt !== null) {
+      if (ctx.ztt.size < TT_MAX_ENTRIES) {
+        ctx.ztt.set(zKey, finalVec);
+      }
+    } else if (ctx.tt.size < TT_MAX_ENTRIES) {
+      ctx.tt.set(ttKey, finalVec);
+    }
   }
 
   return finalVec;
@@ -666,6 +736,7 @@ export function solveEndgame(
       view.roundNumber,
       view.isTiebreaker,
       config.activeContractDisruption,
+      config.exitCardRolloutAndMatchUtility,
     );
     lambdaAvg[s] = w.lambdaAvg;
     lambdaLead[s] = w.lambdaLead;
@@ -802,6 +873,11 @@ export function solveEndgame(
     maxNodesPerWorld = MAX_NODES_7_TRICKS;
   }
 
+  if (config.zobristFastMaxN && config.endgameNodeBudgetOverride === undefined && remainingTricks >= 5) {
+    // Convert Zobrist speedup into ~25% deeper search in 5-7 trick endgames
+    maxNodesPerWorld = Math.round(maxNodesPerWorld * 1.25);
+  }
+
   const perCandidateMaxNodes = Math.max(
     1_500,
     Math.floor(maxNodesPerWorld / rootCandidates.length),
@@ -823,6 +899,8 @@ export function solveEndgame(
       lambdaLead,
       leaderSeat,
       tt: new Map<string, Float64Array>(),
+      ztt: config.zobristFastMaxN ? new Map<bigint, Float64Array>() : null,
+      useZobrist: config.zobristFastMaxN,
       maxNodes: perCandidateMaxNodes,
       enableUpperBoundPruning:
         config.multiWorldEndgame ||
@@ -830,6 +908,7 @@ export function solveEndgame(
         config.ultraDeepSearch,
       useRolloutLeaf: config.deepEndgameRolloutLeaf || config.ultraDeepSearch,
       disruptionAware: config.smartDisruptionRollout,
+      exitCardAware: config.exitCardRolloutAndMatchUtility,
       nodesVisited: 0,
       budgetHit: false,
     };

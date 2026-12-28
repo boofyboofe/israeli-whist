@@ -21,11 +21,9 @@ export {
 
 /**
  * Active default AI configuration used by the game UI.
- * Empirically crowned Ultra champion `v18-ultra-search` (v4+v5+v6+v7+v12+v13+v14+v18):
- * - Self-Play (100rd): 59.4% makeRate, 71.1% zeroMakeRate, 12.47 avgScore (p95=30.12ms, max=106.55ms)
- * - Unseen 2v2 vs gm-v12-to-v14: 51.7% (+0.77/rd, 60g) & 51.0% (+1.23/rd, 100g, make 57.2% vs 54.5%)
- * - Direct tie-break vs u17-18 (120g, seed=98000): 52.5% (63/57, +0.57/rd, zeroBust 28.2% vs 25.2%)
- * - vs champion-v7-stack (60g, seed=98000): 61.7% (37/23, +2.98/rd, zeroBust 32.8% vs 20.7%)
+ * Empirically crowned champion `v20-v23-combo` (v18-ultra-search + Zobrist MaxN + data-calibrated bidding):
+ * - Self-Play (100rd): 12.93 avgScore (vs 12.47 for v18), p50=0.17ms, p95=23.38ms (faster than v18)
+ * - Unseen 120g 2v2 vs v18-ultra-search (seed=300000): 52.5% (63/57/0), Δ=+1.14/rd (13.45 vs 12.31)
  */
 export const DEFAULT_AI_CONFIG: AiConfig = {
   ...BASELINE_AI_CONFIG,
@@ -37,6 +35,8 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
   deepEndgameRolloutLeaf: true,
   activeContractDisruption: true,
   ultraDeepSearch: true,
+  zobristFastMaxN: true,
+  dataCalibratedBidding: true,
 };
 
 /**
@@ -54,7 +54,7 @@ export function computeAiAction(
           `Seat ${view.mySeat} has already committed a Frisch pass`,
         );
       }
-      const cards: readonly [Card, Card, Card] = chooseFrischPass(view);
+      const cards: readonly [Card, Card, Card] = chooseFrischPass(view, config);
       return {
         type: 'commitFrischPass',
         seat: view.mySeat,

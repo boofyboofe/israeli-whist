@@ -209,6 +209,7 @@ export function chooseBid(
   const useRollout = config.rolloutBidding;
   const useTableAware = config.tableAwareBidding;
   const useCalibratedRollout = config.calibratedRolloutBidding;
+  const usePositional = config.positionalAndLastBidderBidding;
   const dealsOverride = config.biddingDealsOverride;
   const legalActions = getLegalBidActions(view, view.mySeat);
   if (legalActions.length === 0) {
@@ -227,10 +228,25 @@ export function chooseBid(
   ): TrickDistribution => {
     const hit = cache.get(key);
     if (hit) return hit;
+    const declSeat = isDeclarer ? view.mySeat : view.declarer;
+    const relativeToDeclarer =
+      usePositional && declSeat !== null
+        ? (view.mySeat - declSeat + 4) & 3
+        : undefined;
+    const isOpeningLeader =
+      usePositional && declSeat !== null
+        ? view.mySeat === ((declSeat + 1) & 3)
+        : undefined;
     const base = estimateTrickDistribution(
       view.myHand,
       trump,
-      { isDeclarer, declarerBid, predictedMode },
+      {
+        isDeclarer,
+        declarerBid,
+        predictedMode,
+        relativeToDeclarer,
+        isOpeningLeader,
+      },
       config,
     );
     const finalDist =
@@ -344,12 +360,14 @@ export function chooseBid(
 
   let otherBidCount = 0;
   let otherBidSum = 0;
+  let zeroBidOpponents = 0;
   for (let s = 0; s < 4; s++) {
     if (s === view.mySeat) continue;
     const b = view.bids[s];
     if (b !== null) {
       otherBidCount++;
       otherBidSum += b;
+      if (b === 0) zeroBidOpponents++;
     }
   }
   const unbidOthers = 3 - otherBidCount;
@@ -397,9 +415,22 @@ export function chooseBid(
       );
 
       const rawEV = computeBidEV(dist, act.tricks, pDown);
-      ev = useMatch
+      let adjusted = useMatch
         ? adjustForMatchScore(view, dist, act.tricks, pDown, rawEV)
         : rawEV;
+
+      // v19: Last-bidder Up/Down tactical adjustment against live 0-bidders
+      if (usePositional && unbidOthers === 0 && zeroBidOpponents > 0) {
+        const pushesToDown = otherBidSum + act.tricks < 13;
+        if (act.tricks > 0) {
+          // In Down, opponent 0-bid make bonus jumps from +25 to +50; pushing to Up caps it.
+          // Bounded bonus/penalty so we never throw away our own high-EV contract.
+          adjusted += pushesToDown
+            ? -2.8 * zeroBidOpponents
+            : 2.2 * zeroBidOpponents;
+        }
+      }
+      ev = adjusted;
     } else if (act.type === 'changeTrump') {
       const dist = estimateWithOptionalRollout(
         act.trump,

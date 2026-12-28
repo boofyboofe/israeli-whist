@@ -55,7 +55,7 @@
 
 .hand-card-slot {
   position: relative;
-  margin-inline-start: -16px;
+  margin-inline-start: calc(var(--card-w) * -0.22);
   transition: transform 140ms ease, z-index 0ms;
 }
 
@@ -90,13 +90,20 @@
 
 @media (max-width: 899px) {
   .hand-card-slot {
-    margin-inline-start: -14px;
+    margin-inline-start: calc(var(--card-w) * -0.28);
   }
 }
 
 @media (max-width: 639px) {
   .hand-card-slot {
-    margin-inline-start: -10px;
+    margin-inline-start: calc(var(--card-w) * -0.36);
+  }
+}
+
+@media (max-height: 700px) {
+  .player-hand {
+    padding: 4px 4px 2px;
+    gap: 4px;
   }
 }
 
@@ -112,10 +119,26 @@
 .playing-card-hover-zone {
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
   width: var(--card-w);
   height: var(--card-h);
+}
+
+.playing-card-hover-zone--active {
+  padding-top: 28px;
+  margin-top: -28px;
+  height: calc(var(--card-h) + 28px);
+}
+
+.playing-card-hover-zone--active .playing-card::before {
+  content: '';
+  position: absolute;
+  top: -28px;
+  left: -4px;
+  right: -4px;
+  bottom: 0;
+  pointer-events: auto;
 }
 
 .playing-card-hover-zone--dimmed {

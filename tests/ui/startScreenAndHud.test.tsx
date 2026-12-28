@@ -78,17 +78,28 @@ describe('TopHudBar, RTL/LTR isolation, toggles, and modals', () => {
     expect(screen.getByTestId('hud-round')).toHaveTextContent('1/10');
     expect(screen.getByTestId('hud-trump')).toBeInTheDocument();
     expect(screen.getByTestId('hud-game-mode')).toBeInTheDocument();
-    expect(screen.getByTestId('hud-frisch')).toHaveTextContent('0/3');
+    expect(screen.queryByTestId('hud-frisch')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('hud-ai-difficulty')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('btn-speed-toggle')).not.toBeInTheDocument();
 
     for (let seat = 0; seat < 4; seat++) {
       expect(screen.getByTestId(`player-seat-${seat}`)).toBeInTheDocument();
-      expect(screen.getByTestId(`seat-bid-${seat}`)).toBeInTheDocument();
       expect(screen.getByTestId(`seat-tricks-${seat}`)).toBeInTheDocument();
       expect(screen.getByTestId(`seat-score-${seat}`)).toBeInTheDocument();
     }
 
     const hand = screen.getByTestId('player-hand');
     expect(hand.querySelectorAll('[data-testid^="card-"]').length).toBe(13);
+
+    // Scoreboard modal
+    fireEvent.click(screen.getByTestId('btn-scoreboard'));
+    expect(screen.getByTestId('scoreboard-modal')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('סגור לוח ניקוד'));
+    expect(screen.queryByTestId('scoreboard-modal')).not.toBeInTheDocument();
+
+    // Open Settings modal for CRT, 4-color, sound, rules, new game
+    fireEvent.click(screen.getByTestId('btn-settings'));
+    expect(screen.getByTestId('settings-modal')).toBeInTheDocument();
 
     // Toggle CRT
     expect(screen.getByTestId('crt-overlay')).toBeInTheDocument();
@@ -97,7 +108,7 @@ describe('TopHudBar, RTL/LTR isolation, toggles, and modals', () => {
     fireEvent.click(screen.getByTestId('btn-toggle-crt'));
     expect(screen.getByTestId('crt-overlay')).toBeInTheDocument();
 
-    // Toggle 4-color, sound, speed
+    // Toggle 4-color & sound
     const btn4c = screen.getByTestId('btn-toggle-4color');
     expect(btn4c).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(btn4c);
@@ -108,29 +119,20 @@ describe('TopHudBar, RTL/LTR isolation, toggles, and modals', () => {
     fireEvent.click(btnSound);
     expect(btnSound).toHaveAttribute('aria-pressed', 'false');
 
-    const btnSpeed = screen.getByTestId('btn-speed-toggle');
-    expect(btnSpeed).toHaveAttribute('aria-pressed', 'true'); // ?fast=1
-    fireEvent.click(btnSpeed);
-    expect(btnSpeed).toHaveAttribute('aria-pressed', 'false');
-
-    // Scoreboard modal
-    fireEvent.click(screen.getByTestId('btn-scoreboard'));
-    expect(screen.getByTestId('scoreboard-modal')).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText('סגור לוח ניקוד'));
-    expect(screen.queryByTestId('scoreboard-modal')).not.toBeInTheDocument();
-
-    // Rules modal
+    // Rules modal (opened from Settings)
     fireEvent.click(screen.getByTestId('btn-rules'));
+    expect(screen.queryByTestId('settings-modal')).not.toBeInTheDocument();
     expect(screen.getByTestId('rules-modal')).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('סגור חוקים'));
     expect(screen.queryByTestId('rules-modal')).not.toBeInTheDocument();
 
-    // New game returns to start screen
+    // New game returns to start screen (opened from Settings)
+    fireEvent.click(screen.getByTestId('btn-settings'));
     fireEvent.click(screen.getByTestId('btn-new-game'));
     expect(screen.getByTestId('start-screen')).toBeInTheDocument();
   });
 
-  it('supports AI difficulty presets, custom think-depth sliders, and shows badge in HUD', () => {
+  it('supports AI difficulty presets and custom think-depth sliders', () => {
     window.history.replaceState({}, '', '/?seed=77&fast=1');
     render(<App />);
 
@@ -166,8 +168,7 @@ describe('TopHudBar, RTL/LTR isolation, toggles, and modals', () => {
     });
 
     fireEvent.click(screen.getByTestId('start-game-btn'));
-    expect(screen.getByTestId('hud-ai-difficulty')).toHaveTextContent(
-      'AI: מותאם (18W · 6T)',
-    );
+    expect(screen.getByTestId('top-hud')).toBeInTheDocument();
+    expect(screen.queryByTestId('hud-ai-difficulty')).not.toBeInTheDocument();
   });
 });

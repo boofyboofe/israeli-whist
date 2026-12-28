@@ -112,6 +112,20 @@ export function buildCardBeliefs(
     [0, 0, 0, 0],
   ];
   const richInf = config.richPlayInferences;
+  const smartBelief = config.smartBeliefModel;
+  // v24: Lead-card inference trackers
+  const seekLowLeadSuit: [boolean[], boolean[], boolean[], boolean[]] = [
+    [false, false, false, false],
+    [false, false, false, false],
+    [false, false, false, false],
+    [false, false, false, false],
+  ];
+  const avoidLeadMaxRank: [number[], number[], number[], number[]] = [
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+  ];
 
   if (view.completedTricks.length > 0 && view.phase === 'trick_play') {
     const runningWon = [0, 0, 0, 0];
@@ -120,9 +134,32 @@ export function buildCardBeliefs(
       const remBefore = 13 - t;
       const plays = trick.plays;
       if (plays.length > 0) {
-        const leadSuitIdx = SUIT_RANK[plays[0].card.suit];
-        let bestRank = plays[0].card.rank;
+        const leadPlay = plays[0];
+        const leadSuitIdx = SUIT_RANK[leadPlay.card.suit];
+        let bestRank = leadPlay.card.rank;
         let trumped = leadSuitIdx === trumpSuitIdx;
+
+        // v24: Lead-card play inferences
+        if (smartBelief && leadPlay.seat !== mySeat && leadSuitIdx !== trumpSuitIdx) {
+          const lp = leadPlay.seat;
+          const lBid = view.bids[lp];
+          if (lBid !== null) {
+            const lMode = getPlayerMode(lBid, runningWon[lp], remBefore);
+            if (
+              (lMode === 'SEEKING' || lMode === 'SALVAGE_SEEKING') &&
+              leadPlay.card.rank <= 7
+            ) {
+              seekLowLeadSuit[lp][leadSuitIdx] = true;
+            } else if (
+              lMode === 'AVOIDING_EXACT' ||
+              lMode === 'AVOIDING_OVER'
+            ) {
+              if (leadPlay.card.rank > avoidLeadMaxRank[lp][leadSuitIdx]) {
+                avoidLeadMaxRank[lp][leadSuitIdx] = leadPlay.card.rank;
+              }
+            }
+          }
+        }
 
         for (let i = 1; i < plays.length; i++) {
           const play = plays[i];
@@ -287,6 +324,16 @@ export function buildCardBeliefs(
           rank < avoidDuckHigh[p][sIdx]
         ) {
           w *= 0.35;
+        }
+      }
+
+      // v24: Lead-card play inferences
+      if (smartBelief) {
+        if (seekLowLeadSuit[p][sIdx] && rank === 14) {
+          w *= 0.55;
+        }
+        if (avoidLeadMaxRank[p][sIdx] > 0 && rank < avoidLeadMaxRank[p][sIdx]) {
+          w *= 0.45;
         }
       }
 

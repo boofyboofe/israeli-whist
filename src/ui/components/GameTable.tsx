@@ -11,6 +11,7 @@ import { PlayerHand } from './PlayerHand';
 import { RoundSummaryModal } from './RoundSummaryModal';
 import { ScoreboardModal } from './ScoreboardModal';
 import { RulesQuickModal } from './RulesQuickModal';
+import { SettingsModal } from './SettingsModal';
 import { GameOverModal } from './GameOverModal';
 import { SEAT_NAMES } from '../state/constants';
 
@@ -41,7 +42,6 @@ export function GameTable({
   resolvingTrick,
   trickResolutionPhase = 'idle',
   dealSeq = 0,
-  aiDifficulty,
   fourColorDeck,
   crtEnabled,
   soundEnabled,
@@ -55,10 +55,10 @@ export function GameTable({
   onToggleFourColor,
   onToggleCrt,
   onToggleSound,
-  onToggleSpeed,
 }: GameTableProps) {
   const [showScoreboard, setShowScoreboard] = useState(false);
   const [showRules, setShowRules] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [frischSelectedIds, setFrischSelectedIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -140,22 +140,15 @@ export function GameTable({
       view.phase === 'bidding_contract' ||
       view.phase === 'frisch_passing');
 
+  const pendingTrickWinner = resolvingTrick ? resolvingTrick.winner : null;
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: '100dvh' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', minHeight: 0, overflow: 'hidden' }}>
       <TopHudBar
         view={view}
-        aiDifficulty={aiDifficulty}
         fourColorDeck={fourColorDeck}
-        crtEnabled={crtEnabled}
-        soundEnabled={soundEnabled}
-        isFastMode={isFastMode}
         onOpenScoreboard={() => setShowScoreboard(true)}
-        onOpenRules={() => setShowRules(true)}
-        onToggleFourColor={onToggleFourColor}
-        onToggleCrt={onToggleCrt}
-        onToggleSound={onToggleSound}
-        onToggleSpeed={onToggleSpeed}
-        onNewGame={onNewGame}
+        onOpenSettings={() => setShowSettings(true)}
       />
 
       {bannerText && (
@@ -169,11 +162,11 @@ export function GameTable({
           className={`table-arena ${isFastMode ? 'table-arena--static' : ''}`}
         >
           <div className="seat-pos-2">
-            <PlayerSeat view={view} seat={2} />
+            <PlayerSeat view={view} seat={2} pendingTrickWinner={pendingTrickWinner} />
           </div>
 
           <div className="seat-pos-1">
-            <PlayerSeat view={view} seat={1} />
+            <PlayerSeat view={view} seat={1} pendingTrickWinner={pendingTrickWinner} />
           </div>
 
           <div className="table-center">
@@ -213,11 +206,11 @@ export function GameTable({
           </div>
 
           <div className="seat-pos-3">
-            <PlayerSeat view={view} seat={3} />
+            <PlayerSeat view={view} seat={3} pendingTrickWinner={pendingTrickWinner} />
           </div>
 
           <div className="seat-pos-0">
-            <PlayerSeat view={view} seat={0} />
+            <PlayerSeat view={view} seat={0} pendingTrickWinner={pendingTrickWinner} />
             <PlayerHand
               view={view}
               fourColorDeck={fourColorDeck}
@@ -249,6 +242,26 @@ export function GameTable({
 
       {showScoreboard && (
         <ScoreboardModal view={view} onClose={() => setShowScoreboard(false)} />
+      )}
+
+      {showSettings && (
+        <SettingsModal
+          fourColorDeck={fourColorDeck}
+          crtEnabled={crtEnabled}
+          soundEnabled={soundEnabled}
+          onToggleFourColor={onToggleFourColor}
+          onToggleCrt={onToggleCrt}
+          onToggleSound={onToggleSound}
+          onOpenRules={() => {
+            setShowSettings(false);
+            setShowRules(true);
+          }}
+          onNewGame={() => {
+            setShowSettings(false);
+            onNewGame();
+          }}
+          onClose={() => setShowSettings(false)}
+        />
       )}
 
       {showRules && <RulesQuickModal onClose={() => setShowRules(false)} />}

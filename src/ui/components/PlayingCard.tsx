@@ -1,8 +1,35 @@
-import { useState, type CSSProperties, type MouseEvent } from 'react';
+import { useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { motion } from 'motion/react';
 import type { Card, Suit } from '../../engine';
 import { formatRank, getSuitColor, SUIT_SYMBOLS } from '../state/constants';
 import { soundEngine } from '../audio/soundEngine';
+import kingImg from '../../assets/cards/king.jpg';
+import queenImg from '../../assets/cards/queen.jpg';
+import jackImg from '../../assets/cards/jack.jpg';
+
+const COURT_IMAGES: Partial<Record<Card['rank'], string>> = {
+  11: jackImg,
+  12: queenImg,
+  13: kingImg,
+};
+
+function hexToRgbNorm(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((ch) => ch + ch)
+          .join('')
+      : clean;
+  const num = Number.parseInt(full, 16);
+  if (Number.isNaN(num)) return [0, 0, 0];
+  return [
+    ((num >> 16) & 255) / 255,
+    ((num >> 8) & 255) / 255,
+    (num & 255) / 255,
+  ];
+}
 
 interface PlayingCardProps {
   card: Card;
@@ -151,47 +178,14 @@ function SuitPip({
   );
 }
 
-function FaceCardEmblem({ rank }: { rank: Card['rank'] }) {
-  if (rank === 13) {
-    // King Crown
-    return (
-      <path
-        d="M32 42 L36 28 L44 37 L50 25 L56 37 L64 28 L68 42 Z"
-        fill="#f5b82e"
-        stroke="#171c22"
-        strokeWidth="2"
-      />
-    );
-  }
-  if (rank === 12) {
-    // Queen Tiara
-    return (
-      <path
-        d="M34 42 L39 30 L50 36 L61 30 L66 42 Z"
-        fill="#9b5de5"
-        stroke="#171c22"
-        strokeWidth="2"
-      />
-    );
-  }
-  if (rank === 11) {
-    // Jack Shield Accent
-    return (
-      <polygon
-        points="50,25 64,33 60,44 40,44 36,33"
-        fill="#009dff"
-        stroke="#171c22"
-        strokeWidth="2"
-      />
-    );
-  }
-  return null;
-}
-
 function CardArtwork({ card, color, rankLabel }: { card: Card; color: string; rankLabel: string }) {
   const pips = PIP_LAYOUTS[card.rank];
   const isAce = card.rank === 14;
-  const isCourt = card.rank >= 11 && card.rank <= 13;
+  const courtImg = COURT_IMAGES[card.rank];
+  const isCourt = courtImg !== undefined;
+  const [r, g, b] = hexToRgbNorm(color);
+  const tintFilterId = `court-tint-${card.id}`;
+  const clipPathId = `court-clip-${card.id}`;
 
   return (
     <svg
@@ -200,6 +194,20 @@ function CardArtwork({ card, color, rankLabel }: { card: Card; color: string; ra
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
+      {isCourt && (
+        <defs>
+          <filter id={tintFilterId} colorInterpolationFilters="sRGB">
+            <feColorMatrix
+              type="matrix"
+              values={`${(1 - r).toFixed(4)} 0 0 0 ${r.toFixed(4)}  0 ${(1 - g).toFixed(4)} 0 0 ${g.toFixed(4)}  0 0 ${(1 - b).toFixed(4)} 0 ${b.toFixed(4)}  0 0 0 1 0`}
+            />
+          </filter>
+          <clipPath id={clipPathId}>
+            <rect x="23" y="18" width="54" height="106" rx="3" />
+          </clipPath>
+        </defs>
+      )}
+
       {/* Inner linen border */}
       <rect
         x="5"
@@ -219,8 +227,8 @@ function CardArtwork({ card, color, rankLabel }: { card: Card; color: string; ra
         textAnchor="middle"
         fill={color}
         fontSize="17"
-        fontWeight="900"
-        fontFamily="Rubik, sans-serif"
+        fontWeight="800"
+        fontFamily="Handjet, Rubik, sans-serif"
         direction="ltr"
       >
         {rankLabel}
@@ -270,22 +278,27 @@ function CardArtwork({ card, color, rankLabel }: { card: Card; color: string; ra
       {isCourt && (
         <g>
           <rect
-            x="25"
-            y="22"
-            width="50"
-            height="98"
-            rx="4"
-            fill={color}
-            fillOpacity="0.06"
+            x="23"
+            y="18"
+            width="54"
+            height="106"
+            rx="3"
+            fill="#ffffff"
             stroke={color}
-            strokeOpacity="0.35"
-            strokeWidth="1.6"
+            strokeOpacity="0.4"
+            strokeWidth="1.4"
           />
-          <FaceCardEmblem rank={card.rank} />
-          <SuitPip suit={card.suit} fill={color} x={50} y={71} scale={0.58} />
-          <g transform="rotate(180 50 71)">
-            <FaceCardEmblem rank={card.rank} />
-          </g>
+          <image
+            href={courtImg}
+            x="11"
+            y="8"
+            width="78"
+            height="126"
+            preserveAspectRatio="xMidYMid slice"
+            clipPath={`url(#${clipPathId})`}
+            filter={`url(#${tintFilterId})`}
+            style={{ mixBlendMode: 'multiply', imageRendering: 'pixelated' }}
+          />
         </g>
       )}
 
@@ -297,8 +310,8 @@ function CardArtwork({ card, color, rankLabel }: { card: Card; color: string; ra
           textAnchor="middle"
           fill={color}
           fontSize="17"
-          fontWeight="900"
-          fontFamily="Rubik, sans-serif"
+          fontWeight="800"
+          fontFamily="Handjet, Rubik, sans-serif"
           direction="ltr"
         >
           {rankLabel}
@@ -342,6 +355,7 @@ export function PlayingCard({
   onClick,
 }: PlayingCardProps) {
   const [hover, setHover] = useState<HoverState>(IDLE_HOVER);
+  const cardRef = useRef<HTMLButtonElement | null>(null);
   const color = getSuitColor(card.suit, fourColorDeck);
   const rankLabel = formatRank(card.rank);
   const suitSymbol = SUIT_SYMBOLS[card.suit];
@@ -350,10 +364,15 @@ export function PlayingCard({
   const fanRot = isTrickCard ? 0 : centerOffset * 1.1;
 
   const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
+    const rect = cardRef.current?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
+    // Measure relative to the lifted rendered center (card translates up ~20px when hovered)
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2 - 20;
+    const rawNx = (e.clientX - centerX) / rect.width;
+    const rawNy = (e.clientY - centerY) / rect.height;
+    const nx = Math.max(-0.5, Math.min(0.5, rawNx));
+    const ny = Math.max(-0.5, Math.min(0.5, rawNy));
     // Reverse parallax: edge closest to cursor lifts toward the viewer & pulls magnetically toward pointer
     setHover({
       active: true,
@@ -435,6 +454,7 @@ export function PlayingCard({
 
   const buttonEl = (
     <button
+      ref={cardRef}
       type="button"
       data-testid={`card-${card.id}`}
       data-card-suit={card.suit}
@@ -470,7 +490,7 @@ export function PlayingCard({
 
   return (
     <div
-      className={`playing-card-hover-zone ${isDimmed ? 'playing-card-hover-zone--dimmed' : ''}`}
+      className={`playing-card-hover-zone ${hover.active ? 'playing-card-hover-zone--active' : ''} ${isDimmed ? 'playing-card-hover-zone--dimmed' : ''}`}
       onMouseMove={handleMouseMove}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}

@@ -295,6 +295,7 @@ function chooseMidgameCard(
     view.roundNumber,
     view.isTiebreaker,
     config.activeContractDisruption,
+    config.exitCardRolloutAndMatchUtility,
   );
   const uWeights = config.zeroDefenseAndPressure
     ? {
@@ -376,6 +377,7 @@ function chooseMidgameCard(
     trickPos > 0 && knowledge.knownCardsHeld[mySeat][leadSuitIdx] === 0;
 
   if (config.pimcMidgameRollouts) {
+    const exitCardAware = config.exitCardRolloutAndMatchUtility;
     const allBids: [number, number, number, number] = [
       view.bids[0] ?? 0,
       view.bids[1] ?? 0,
@@ -432,6 +434,7 @@ function chooseMidgameCard(
             view.declarer,
             gameMode,
             disruptionAware,
+            exitCardAware,
           );
         } else {
           const nextWon: [number, number, number, number] = [
@@ -456,6 +459,7 @@ function chooseMidgameCard(
             view.declarer,
             gameMode,
             disruptionAware,
+            exitCardAware,
           );
         }
 
@@ -597,6 +601,7 @@ function chooseMidgameCard(
                 allBids,
                 wonAfterT1,
                 wSeat1,
+                exitCardAware,
               );
               simHands[oppSeat * 4 + oppMove.s] ^= 1 << oppMove.r;
               if (
@@ -647,6 +652,7 @@ function chooseMidgameCard(
                 allBids,
                 wonAfterT1,
                 wSeat2,
+                exitCardAware,
               );
               simHands[oppSeat * 4 + oppMove.s] ^= 1 << oppMove.r;
               if (pos === 0) {
@@ -706,6 +712,7 @@ function chooseMidgameCard(
                   view.declarer,
                   gameMode,
                   config.smartDisruptionRollout,
+                  exitCardAware,
                 );
               } else {
                 const wonAfterT2: [number, number, number, number] = [
@@ -730,6 +737,7 @@ function chooseMidgameCard(
                   view.declarer,
                   gameMode,
                   config.smartDisruptionRollout,
+                  exitCardAware,
                 );
               }
 

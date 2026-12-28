@@ -39,10 +39,15 @@ describe('AI Model Registry & Default Selection', () => {
     expect(ids).toContain('v17-disruption-rollout');
     expect(ids).toContain('v18-ultra-search');
     expect(ids).toContain('combo-v15-to-v18');
+    expect(ids).toContain('v20-zobrist-maxn');
+    expect(ids).toContain('v23-data-bidding');
+    expect(ids).toContain('v24-smart-beliefs');
+    expect(ids).toContain('v20-v23-combo');
+    expect(ids).toContain('v20-v23-v24-combo');
   });
 
-  it('defaults to the empirically winning v18-ultra-search configuration', () => {
-    expect(DEFAULT_AI_MODEL_ID).toBe('v18-ultra-search');
+  it('defaults to the empirically winning v20-v23-combo configuration', () => {
+    expect(DEFAULT_AI_MODEL_ID).toBe('v20-v23-combo');
     expect(DEFAULT_AI_CONFIG.deeperMidgameSearch).toBe(true);
     expect(DEFAULT_AI_CONFIG.multiWorldEndgame).toBe(true);
     expect(DEFAULT_AI_CONFIG.richPlayInferences).toBe(true);
@@ -51,6 +56,9 @@ describe('AI Model Registry & Default Selection', () => {
     expect(DEFAULT_AI_CONFIG.deepEndgameRolloutLeaf).toBe(true);
     expect(DEFAULT_AI_CONFIG.activeContractDisruption).toBe(true);
     expect(DEFAULT_AI_CONFIG.ultraDeepSearch).toBe(true);
+    expect(DEFAULT_AI_CONFIG.zobristFastMaxN).toBe(true);
+    expect(DEFAULT_AI_CONFIG.dataCalibratedBidding).toBe(true);
+    expect(DEFAULT_AI_CONFIG.smartBeliefModel).toBe(false);
     expect(DEFAULT_AI_CONFIG.calibratedRolloutBidding).toBe(false);
     expect(DEFAULT_AI_CONFIG.bayesianWorldReweighting).toBe(false);
     expect(DEFAULT_AI_CONFIG.smartDisruptionRollout).toBe(false);

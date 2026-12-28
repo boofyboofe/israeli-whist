@@ -41,6 +41,18 @@ export interface AiConfig {
   readonly smartDisruptionRollout: boolean;
   /** v18: Ultra-deep search (7-trick MaxN with wider worlds/node budgets + 2-ply PIMC refinement in midgame). */
   readonly ultraDeepSearch: boolean;
+  /** v19: Positional bidding (relative to declarer / opening lead) + last-bidder Up/Down tactical adjustment. */
+  readonly positionalAndLastBidderBidding: boolean;
+  /** v20: Zobrist BigInt TT hashing + smarter move ordering + +25% MaxN node budgets in 5-7 trick endgames. */
+  readonly zobristFastMaxN: boolean;
+  /** v21: Exit-card aware rollout policy + match-score-aware utility weights (lambdaAvg/lambdaLead). */
+  readonly exitCardRolloutAndMatchUtility: boolean;
+  /** v22: EV/feasibility-aware Frisch passing accounting for nextMinBid and match score. */
+  readonly evFrischPassing: boolean;
+  /** v23: Data-calibrated trickEstimator (OLS mu/variance & logistic pZero fitted on 300 v18 rounds). */
+  readonly dataCalibratedBidding: boolean;
+  /** v24: Gentle bounded bidding priors + lead-card play inferences in Sinkhorn/IPF beliefs. */
+  readonly smartBeliefModel: boolean;
   /** Optional custom depth override: max canonical worlds generated/used. */
   readonly worldCountOverride?: number;
   /** Optional custom depth override: remaining tricks threshold to enter exact MaxN solver. */
@@ -70,6 +82,12 @@ export const BASELINE_AI_CONFIG: AiConfig = {
   bayesianWorldReweighting: false,
   smartDisruptionRollout: false,
   ultraDeepSearch: false,
+  positionalAndLastBidderBidding: false,
+  zobristFastMaxN: false,
+  exitCardRolloutAndMatchUtility: false,
+  evFrischPassing: false,
+  dataCalibratedBidding: false,
+  smartBeliefModel: false,
 };
 
 export interface AiModel {

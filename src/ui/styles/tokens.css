@@ -1,3 +1,11 @@
+@font-face {
+  font-family: 'Handjet';
+  src: url('../../assets/fonts/Handjet-ExtraBold.ttf') format('truetype');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   /* Palette — Balatro Casino Felt & High-Contrast Chips */
   --bg-deep: #0b1418;
@@ -47,14 +55,14 @@
   --suit-clubs-2c: #1c222e;
 
   /* Typography */
-  --font-body: 'Rubik', 'Segoe UI', 'Arial Hebrew', system-ui, -apple-system, sans-serif;
-  --font-display: 'Secular One', 'Rubik', system-ui, sans-serif;
-  --font-mono: 'Silkscreen', 'Courier New', ui-monospace, monospace;
+  --font-body: 'Handjet', 'Rubik', 'Segoe UI', 'Arial Hebrew', system-ui, -apple-system, sans-serif;
+  --font-display: 'Handjet', 'Secular One', 'Rubik', system-ui, sans-serif;
+  --font-mono: 'Handjet', 'Silkscreen', 'Courier New', ui-monospace, monospace;
 
   /* Responsive Card Sizing */
-  --card-w: clamp(68px, 6.4vw, 90px);
+  --card-w: clamp(38px, min(6.4vw, 10.2dvh), 90px);
   --card-h: calc(var(--card-w) * 1.42);
-  --trick-card-w: clamp(62px, 5.8vw, 84px);
+  --trick-card-w: clamp(36px, min(5.8vw, 9.2dvh), 84px);
   --trick-card-h: calc(var(--trick-card-w) * 1.42);
 
   /* Z-index layers */
@@ -71,21 +79,21 @@
 
 @media (max-width: 1199px) {
   :root {
-    --card-w: clamp(60px, 6.2vw, 78px);
-    --trick-card-w: clamp(56px, 5.6vw, 74px);
+    --card-w: clamp(36px, min(6.2vw, 9.8dvh), 78px);
+    --trick-card-w: clamp(34px, min(5.6vw, 8.8dvh), 74px);
   }
 }
 
 @media (max-width: 899px) {
   :root {
-    --card-w: clamp(52px, 7.2vw, 68px);
-    --trick-card-w: clamp(50px, 6.6vw, 64px);
+    --card-w: clamp(34px, min(7.2vw, 9.2dvh), 68px);
+    --trick-card-w: clamp(32px, min(6.6vw, 8.4dvh), 64px);
   }
 }
 
 @media (max-width: 639px) {
   :root {
-    --card-w: clamp(46px, 12.2vw, 56px);
-    --trick-card-w: clamp(46px, 12vw, 58px);
+    --card-w: clamp(32px, min(11.5vw, 8.5dvh), 56px);
+    --trick-card-w: clamp(30px, min(11vw, 8dvh), 58px);
   }
 }

@@ -1,4 +1,5 @@
 import { SUIT_RANK, type Card, type PlayerView } from '../engine';
+import { BASELINE_AI_CONFIG, type AiConfig } from './config';
 import { popcount13 } from './knowledge';
 import { computeZeroDanger } from './trickEstimator';
 
@@ -16,6 +17,8 @@ function scoreOffense(
   d1: Card,
   d2: Card,
   nextMinBid: number,
+  evAware: boolean = false,
+  leadingLate: boolean = false,
 ): number {
   let bestSuitScore = -Infinity;
 
@@ -81,9 +84,20 @@ function scoreOffense(
       }
     }
 
-    // Slight scaling when escalating minBid is high
+    // Scaling when escalating minBid is high
     if (nextMinBid >= 7 && tLen < 5) {
-      score -= (nextMinBid - 6) * 0.4;
+      score -= (nextMinBid - 6) * (evAware ? 1.15 : 0.4);
+    }
+    if (evAware && nextMinBid >= 7) {
+      // Mediocre hands without concentrated top trump honors struggle to reach 7/8
+      const topHonors = (hasTA ? 1 : 0) + (hasTK ? 1 : 0) + (hasTQ ? 1 : 0);
+      if (topHonors < 2 && tLen <= 5) {
+        score -= (nextMinBid - 5) * 0.7;
+      }
+    }
+    if (evAware && leadingLate) {
+      // Leading late in match: favor solid top trump honors over risky distribution gambles
+      score += (hasTA ? 0.55 : 0) + (hasTK && tLen >= 2 ? 0.4 : 0);
     }
 
     if (score > bestSuitScore) {
@@ -120,6 +134,9 @@ function scoreZero(
   d0: Card,
   d1: Card,
   d2: Card,
+  evAware: boolean = false,
+  nextMinBid: number = 5,
+  leadingLate: boolean = false,
 ): number {
   const danger = computeZeroDanger(remMasks, 'NT', {
     isDeclarer: false,
@@ -129,6 +146,17 @@ function scoreZero(
 
   // Base zero potential inversely proportional to remaining danger
   let score = 11.5 - danger * 3.4;
+
+  if (evAware) {
+    // At high minBid (7/8), viable zero-bid escape hands become relatively more valuable
+    if (nextMinBid >= 7) {
+      score += (nextMinBid - 6) * (danger < 1.2 ? 0.9 : -0.4);
+    }
+    // Leading late in match: reward low-danger safe hands, penalize shaky zero attempts
+    if (leadingLate) {
+      score += danger < 0.8 ? 0.8 : -0.7;
+    }
+  }
 
   // Reward low cards remaining and penalize any remaining high honors
   for (let s = 0; s < 4; s++) {
@@ -168,11 +196,29 @@ function scoreZero(
  */
 export function chooseFrischPass(
   view: PlayerView,
+  config: AiConfig = BASELINE_AI_CONFIG,
 ): readonly [Card, Card, Card] {
   const hand = [...view.myHand].sort((a, b) => a.numericId - b.numericId);
   const n = hand.length;
   if (n < 3) {
     throw new Error(`Cannot choose Frisch pass with fewer than 3 cards (got ${n})`);
+  }
+
+  const evAware = config.evFrischPassing;
+  let leadingLate = false;
+  if (evAware) {
+    const myScore = view.scores[view.mySeat];
+    let bestOpp = -Infinity;
+    for (let s = 0; s < 4; s++) {
+      if (s === view.mySeat) continue;
+      if (view.scores[s] > bestOpp) bestOpp = view.scores[s];
+    }
+    const inLateMatch =
+      view.isTiebreaker ||
+      (view.settings.gameEndMode === 'rounds'
+        ? view.roundNumber >= Math.max(1, view.settings.targetRounds - 2)
+        : Math.max(myScore, bestOpp) >= view.settings.targetScore - 60);
+    leadingLate = inLateMatch && myScore - bestOpp >= 20;
   }
 
   const nextMinBid = view.settings.frischEscalatingMin
@@ -216,8 +262,24 @@ export function chooseFrischPass(
         remMasks[sj] ^= bj;
         remMasks[sk] ^= bk;
 
-        const off = scoreOffense(remMasks, hand[i], hand[j], hand[k], nextMinBid);
-        const zero = scoreZero(remMasks, hand[i], hand[j], hand[k]);
+        const off = scoreOffense(
+          remMasks,
+          hand[i],
+          hand[j],
+          hand[k],
+          nextMinBid,
+          evAware,
+          leadingLate,
+        );
+        const zero = scoreZero(
+          remMasks,
+          hand[i],
+          hand[j],
+          hand[k],
+          evAware,
+          nextMinBid,
+          leadingLate,
+        );
         const total = off > zero ? off : zero;
 
         // Strictly greater preserves ascending canonical numericId tie-breaking

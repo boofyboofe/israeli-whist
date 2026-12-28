@@ -29,6 +29,7 @@ export function computeZeroDanger(
   suitMasks: readonly [number, number, number, number],
   trump: Trump,
   ctx: TrickEstimatorContext,
+  positionalAware: boolean = false,
 ): number {
   const trumpIdx = trump === 'NT' ? -1 : SUIT_RANK[trump];
   let danger = 0;
@@ -128,12 +129,21 @@ export function computeZeroDanger(
     }
   }
 
-  if (ctx.leadingNow) {
+  if (ctx.leadingNow || (positionalAware && ctx.isOpeningLeader)) {
     danger += 0.35;
   }
 
   // Clamp base danger non-negative before mode scaling
   danger = Math.max(0.02, danger);
+
+  // v19: Seating relative to declarer shifts 0-bid safety (behind declarer sees their play first)
+  if (positionalAware && ctx.relativeToDeclarer !== undefined) {
+    if (ctx.relativeToDeclarer === 1) {
+      danger *= 0.94;
+    } else if (ctx.relativeToDeclarer === 3) {
+      danger *= 1.06;
+    }
+  }
 
   // Up vs Down asymmetry: in Down games opponents try to dump tricks onto us!
   if (ctx.predictedMode === 'up') {
@@ -172,14 +182,23 @@ export function estimateTrickDistributionFromMasks(
   const maxTricks = Math.min(13, ctx.remainingTricks ?? handSize);
   const probs = new Array<number>(14).fill(0);
   const calibrated = config.calibratedBidding;
+  const positionalAware = config.positionalAndLastBidderBidding;
 
   if (maxTricks <= 0 || handSize === 0) {
     probs[0] = 1.0;
     return { mu: 0, variance: 0.01, zeroDanger: 0, pZero: 1.0, probs };
   }
 
-  const zeroDanger = computeZeroDanger(masks, trump, ctx);
-  const pZero = clamp(Math.exp(-1.45 * zeroDanger), 0.01, 0.95);
+  const zeroDanger = computeZeroDanger(masks, trump, ctx, positionalAware);
+  let pZero = clamp(Math.exp(-1.45 * zeroDanger), 0.01, 0.95);
+  // v23: Logistic pZero calibration fitted on 300 v18-ultra-search Self-Play rounds (seed=200000..)
+  if (config.dataCalibratedBidding && handSize === 13) {
+    const z =
+      ctx.predictedMode === 'up'
+        ? 0.1852 + -1.4196 * zeroDanger
+        : 0.8645 + -2.3596 * zeroDanger;
+    pZero = clamp(1.0 / (1.0 + Math.exp(-clamp(z, -20, 20))), 0.01, 0.95);
+  }
 
   let mu = 0;
   let variance = 0.25;
@@ -286,12 +305,20 @@ export function estimateTrickDistributionFromMasks(
           else if (len >= 2 && len <= 4) suitTricks += calibrated ? 0.52 : 0.58;
           else if (len === 1) suitTricks += calibrated ? 0.14 : 0.2;
           else suitTricks += calibrated ? 0.3 : 0.35;
+          if (positionalAware && len >= 2 && ctx.relativeToDeclarer !== undefined) {
+            if (ctx.relativeToDeclarer === 1) suitTricks += 0.08;
+            else if (ctx.relativeToDeclarer === 3) suitTricks -= 0.08;
+          }
           variance += 0.14;
         }
         if (hasQ) {
           if (hasA && hasK && len <= 4) suitTricks += calibrated ? 0.46 : 0.52;
           else if ((hasA || hasK) && len >= 3 && len <= 4) suitTricks += calibrated ? 0.24 : 0.3;
           else if (len >= 3 && len <= 4) suitTricks += calibrated ? 0.08 : 0.12;
+          if (positionalAware && len >= 3 && ctx.relativeToDeclarer !== undefined) {
+            if (ctx.relativeToDeclarer === 1) suitTricks += 0.06;
+            else if (ctx.relativeToDeclarer === 3) suitTricks -= 0.06;
+          }
           variance += 0.1;
         }
         if (hasJ && hasQ && (hasA || hasK) && len >= 4) {
@@ -419,8 +446,32 @@ export function estimateTrickDistributionFromMasks(
     }
   }
 
-  mu = clamp(mu, 0, maxTricks);
-  const effectiveVar = clamp(variance * (maxTricks / 13) + 0.35, 0.3, 3.2);
+  if (positionalAware && handSize === 13) {
+    // Mild shrinkage toward typical contract range to curb extreme overbidding under v18 play
+    mu = mu * 0.94 + 3.1 * 0.06;
+  }
+
+  let effectiveVar: number;
+  if (config.dataCalibratedBidding && handSize === 13) {
+    // v23: OLS linear calibration & empirical residual variance fitted on 300 v18 rounds (1292 hands)
+    if (trump === 'NT') {
+      // NT: MSE 7.2094 -> 5.1475
+      mu = 0.6164 * mu + 1.5785;
+      effectiveVar = 5.3382;
+    } else if (ctx.isDeclarer) {
+      // suit-declarer: MSE 1.7944 -> 1.7239
+      mu = 0.7975 * mu + 1.4404;
+      effectiveVar = 1.7351;
+    } else {
+      // suit-defender: MSE 1.4648 -> 1.1147
+      mu = 0.8627 * mu + 0.7754;
+      effectiveVar = 1.1171;
+    }
+    mu = clamp(mu, 0, maxTricks);
+  } else {
+    mu = clamp(mu, 0, maxTricks);
+    effectiveVar = clamp(variance * (maxTricks / 13) + 0.35, 0.3, 3.2);
+  }
   const twoSigmaSq = 2 * effectiveVar;
 
   // Discretize via clipped Gaussian over 0..maxTricks

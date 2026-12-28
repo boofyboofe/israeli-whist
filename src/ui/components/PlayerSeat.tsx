@@ -5,9 +5,34 @@ import { SEAT_NAMES } from '../state/constants';
 interface PlayerSeatProps {
   view: PlayerView;
   seat: Seat;
+  pendingTrickWinner?: Seat | null;
 }
 
-export function PlayerSeat({ view, seat }: PlayerSeatProps) {
+function GoldenChipIcon() {
+  return (
+    <svg
+      className="seat-gold-chip"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="10.5" fill="#f5b82e" stroke="#9e6b07" strokeWidth="1.5" />
+      <circle
+        cx="12"
+        cy="12"
+        r="8"
+        fill="none"
+        stroke="#fff3c4"
+        strokeWidth="2"
+        strokeDasharray="3.2 3.1"
+      />
+      <circle cx="12" cy="12" r="5.2" fill="#f5b82e" stroke="#9e6b07" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
+export function PlayerSeat({ view, seat, pendingTrickWinner = null }: PlayerSeatProps) {
   const isTurn =
     (view.phase === 'bidding_opening' ||
       view.phase === 'bidding_contract' ||
@@ -18,18 +43,23 @@ export function PlayerSeat({ view, seat }: PlayerSeatProps) {
   const isDeclarer = view.declarer === seat;
   const bid = view.bids[seat];
   const tricks = view.tricksWon[seat];
+  const displayedTricks =
+    pendingTrickWinner === seat ? Math.max(0, tricks - 1) : tricks;
   const score = view.scores[seat];
-  const handCount = view.handCounts[seat];
 
   const remainingTricks = 13 - view.completedTricks.length;
-  let trickPillClass = 'seat-stat-pill';
+  let tricksClass = 'seat-tricks';
   if (view.phase === 'trick_play' && bid !== null) {
-    if (tricks === bid) {
-      trickPillClass += ' seat-stat-pill--hit';
-    } else if (tricks > bid || tricks + remainingTricks < bid) {
-      trickPillClass += ' seat-stat-pill--bust';
+    if (displayedTricks === bid) {
+      tricksClass += ' seat-tricks--hit';
+    } else if (displayedTricks > bid || displayedTricks + remainingTricks < bid) {
+      tricksClass += ' seat-tricks--bust';
     }
   }
+
+  const showPackets =
+    displayedTricks > 0 &&
+    (view.phase === 'trick_play' || view.phase === 'round_scoring');
 
   return (
     <div
@@ -44,47 +74,36 @@ export function PlayerSeat({ view, seat }: PlayerSeatProps) {
           {SEAT_NAMES[seat]}
           {isDeclarer && <span title="כרוז">👑</span>}
         </span>
-        <span className="seat-badges">
-          {isDealer && (
+        {isDealer && (
+          <span className="seat-badges">
             <span className="dealer-chip" title="מחלק">
               D
             </span>
-          )}
-          {seat !== 0 && (
-            <span className="seat-stat-pill" title="קלפים ביד">
-              🃏 <span className="ltr-num">{handCount}</span>
-            </span>
-          )}
-        </span>
+          </span>
+        )}
       </div>
 
       <div className="seat-stats">
-        <span className="seat-stat-pill" data-testid={`seat-bid-${seat}`}>
-          חוזה:{' '}
-          <span className="ltr-num mono-num">{bid !== null ? bid : '—'}</span>
-        </span>
-
-        <span className={trickPillClass} data-testid={`seat-tricks-${seat}`}>
-          לקיחות:{' '}
+        <span className={tricksClass} data-testid={`seat-tricks-${seat}`}>
           <span className="ltr-num mono-num">
-            {bid !== null ? `${tricks}/${bid}` : tricks}
+            {bid !== null ? `${displayedTricks}/${bid}` : `${displayedTricks}/—`}
           </span>
         </span>
 
-        <span className="seat-stat-pill" data-testid={`seat-score-${seat}`}>
-          נק׳:{' '}
+        <span className="seat-score" data-testid={`seat-score-${seat}`}>
+          <GoldenChipIcon />
           <span className="ltr-num mono-num">{score}</span>
         </span>
       </div>
 
-      {tricks > 0 && (view.phase === 'trick_play' || view.phase === 'round_scoring') && (
-        <div
-          className="trick-stacks"
-          data-testid={`seat-trick-stacks-${seat}`}
-          aria-label={`ערמות לקיחות שנאספו: ${tricks}`}
-          title={`${tricks} לקיחות שנאספו`}
-        >
-          {Array.from({ length: tricks }, (_, idx) => (
+      <div
+        className="trick-stacks"
+        data-testid={`seat-trick-stacks-${seat}`}
+        aria-label={`ערמות לקיחות שנאספו: ${displayedTricks}`}
+        title={showPackets ? `${displayedTricks} לקיחות שנאספו` : undefined}
+      >
+        {showPackets &&
+          Array.from({ length: displayedTricks }, (_, idx) => (
             <span
               key={idx}
               className="trick-stack-packet"
@@ -94,8 +113,7 @@ export function PlayerSeat({ view, seat }: PlayerSeatProps) {
               aria-hidden="true"
             />
           ))}
-        </div>
-      )}
+      </div>
     </div>
   );
 }

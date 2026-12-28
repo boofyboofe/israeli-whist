@@ -69,7 +69,7 @@ export const AI_DIFFICULTY_META: readonly AiDifficultyMeta[] = [
     id: 'grandmaster',
     label: 'אלוף',
     shortLabel: 'אלוף',
-    description: 'חיפוש אולטרה-עמוק v18 (MaxN מ-7 לקיחות + 2-ply PIMC במשחק אמצע)',
+    description: 'Zobrist MaxN מהיר + כיול הכרזות מבוסס-דאטה על v18 (v20+v23)',
     badgeColor: 'gold',
   },
   {
@@ -101,13 +101,19 @@ const ULTRA_V18_CONFIG: AiConfig = {
   ultraDeepSearch: true,
 };
 
+const CHAMPION_V20_V23_CONFIG: AiConfig = {
+  ...ULTRA_V18_CONFIG,
+  zobristFastMaxN: true,
+  dataCalibratedBidding: true,
+};
+
 /**
  * Resolve the concrete AiConfig for a given difficulty preset or custom depth selection.
  * Accepts `grandmasterBase` so the default promoted winner is always used for `grandmaster` and `custom`.
  */
 export function resolveAiConfig(
   selection: AiDifficultySelection,
-  grandmasterBase: AiConfig = ULTRA_V18_CONFIG,
+  grandmasterBase: AiConfig = CHAMPION_V20_V23_CONFIG,
 ): AiConfig {
   switch (selection.preset) {
     case 'easy':

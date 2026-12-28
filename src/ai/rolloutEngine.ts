@@ -44,6 +44,7 @@ export function pickSmartRolloutCard(
   bids?: readonly [number, number, number, number],
   won?: ArrayLike<number>,
   curWinSeat: number = -1,
+  exitCardAware: boolean = false,
 ): { s: number; r: number } {
   const base = seat * 4;
   const seeking = mode === 'SEEKING' || mode === 'SALVAGE_SEEKING';
@@ -123,12 +124,24 @@ export function pickSmartRolloutCard(
       }
 
       // 2. Cash any boss card (strictly above all opponents in suit)
+      const myNeeded =
+        bids !== undefined && won !== undefined
+          ? bids[seat] - won[seat]
+          : 2;
+      const holdNonTrumpBossForExit =
+        exitCardAware &&
+        myNeeded === 1 &&
+        remainingTricks >= 3 &&
+        trumpIdx >= 0 &&
+        oppSuits[trumpIdx] !== 0;
       let bestBossS = -1;
       let bestBossR = -1;
       let bestBossScore = -1;
       for (let s = 0; s < 4; s++) {
         const m = hands[base + s];
         if (m === 0) continue;
+        // v21: avoid prematurely cashing a non-trump boss when needing only 1 trick and opponents hold trumps
+        if (holdNonTrumpBossForExit && s !== trumpIdx) continue;
         const hi = highestRankIdxFromMask(m);
         const oppHi = highestRankIdxFromMask(oppSuits[s]);
         if (hi > oppHi && oppSuits[s] !== 0) {
@@ -200,8 +213,17 @@ export function pickSmartRolloutCard(
         const m = hands[base + s];
         if (m === 0) continue;
         const lo = lowestRankIdxFromMask(m);
+        const hi = highestRankIdxFromMask(m);
         const oppHi = highestRankIdxFromMask(oppSuits[s]);
         const safeBonus = oppHi > lo ? -8 : oppSuits[s] === 0 ? 12 : 4;
+        // v21: prefer a true exit suit where opponents hold higher cards and we do NOT hold the boss
+        const exitBonus = exitCardAware
+          ? oppHi > lo && hi <= oppHi
+            ? -4
+            : hi > oppHi
+              ? 4
+              : 0
+          : 0;
         const trumpPen = s === trumpIdx ? 10 : 0;
         let zeroAtkBonus = 0;
         if (hasLiveZeroOpp && s !== trumpIdx) {
@@ -214,7 +236,7 @@ export function pickSmartRolloutCard(
             zeroAtkBonus = highestRankIdxFromMask(zMask) > lo ? -5 : -2;
           }
         }
-        const metric = lo + safeBonus + trumpPen + zeroAtkBonus;
+        const metric = lo + safeBonus + exitBonus + trumpPen + zeroAtkBonus;
         if (metric < bestMetric) {
           bestMetric = metric;
           bestS = s;
@@ -392,6 +414,7 @@ export function rolloutTricksWon(
   bids: readonly [number, number, number, number],
   declarer: number | null,
   disruptionAware: boolean = false,
+  exitCardAware: boolean = false,
 ): [number, number, number, number] {
   const hands = new Int32Array(sourceHands);
   const won: [number, number, number, number] = [
@@ -429,6 +452,7 @@ export function rolloutTricksWon(
         bids,
         won,
         winSeat,
+        exitCardAware,
       );
       hands[seat * 4 + move.s] ^= 1 << move.r;
       if (
@@ -469,6 +493,7 @@ export function rolloutTricksWon(
         bids,
         won,
         curWinSeat,
+        exitCardAware,
       );
       hands[seat * 4 + move.s] ^= 1 << move.r;
       if (pos === 0) {
@@ -519,6 +544,7 @@ export function rolloutToEnd(
   declarer: number | null,
   gameMode: GameMode,
   disruptionAware: boolean = false,
+  exitCardAware: boolean = false,
 ): [number, number, number, number] {
   const won = rolloutTricksWon(
     sourceHands,
@@ -534,6 +560,7 @@ export function rolloutToEnd(
     bids,
     declarer,
     disruptionAware,
+    exitCardAware,
   );
 
   return [
