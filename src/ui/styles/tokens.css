@@ -1,0 +1,91 @@
+:root {
+  /* Palette — Balatro Casino Felt & High-Contrast Chips */
+  --bg-deep: #0b1418;
+  --surface-panel: #1a232b;
+  --surface-panel-alt: #222e38;
+  --surface-border: #3e5161;
+  --surface-shadow: #0b1014;
+
+  --text-primary: #f6f8fa;
+  --text-secondary: #b7c7d6;
+  --text-muted: #7f95a8;
+
+  /* Semantic Balatro Chip Colors */
+  --chip-gold: #f5b82e;
+  --chip-gold-lip: #9e6b07;
+  --chip-gold-text: #1c1300;
+
+  --chip-emerald: #4bc292;
+  --chip-emerald-lip: #1d6d4d;
+  --chip-emerald-text: #041f14;
+
+  --chip-crimson: #fe5f55;
+  --chip-crimson-lip: #9e221b;
+  --chip-crimson-text: #ffffff;
+
+  --chip-blue: #009dff;
+  --chip-blue-lip: #005594;
+  --chip-blue-text: #ffffff;
+
+  --chip-purple: #9b5de5;
+  --chip-purple-lip: #52238e;
+  --chip-purple-text: #ffffff;
+
+  --chip-slate: #3a4a58;
+  --chip-slate-lip: #1c262f;
+  --chip-slate-text: #f2f6fa;
+
+  /* Playing Card Colors */
+  --card-ivory: #fdfbf7;
+  --card-border: #171c22;
+  --card-inner-frame: #e6dfd1;
+  --suit-spades: #1c222e;
+  --suit-hearts: #e63946;
+  --suit-diamonds-4c: #0077cc;
+  --suit-diamonds-2c: #e63946;
+  --suit-clubs-4c: #15803d;
+  --suit-clubs-2c: #1c222e;
+
+  /* Typography */
+  --font-body: 'Rubik', 'Segoe UI', 'Arial Hebrew', system-ui, -apple-system, sans-serif;
+  --font-display: 'Secular One', 'Rubik', system-ui, sans-serif;
+  --font-mono: 'Silkscreen', 'Courier New', ui-monospace, monospace;
+
+  /* Responsive Card Sizing */
+  --card-w: clamp(68px, 6.4vw, 90px);
+  --card-h: calc(var(--card-w) * 1.42);
+  --trick-card-w: clamp(62px, 5.8vw, 84px);
+  --trick-card-h: calc(var(--trick-card-w) * 1.42);
+
+  /* Z-index layers */
+  --z-bg: 0;
+  --z-table: 10;
+  --z-hand: 20;
+  --z-overlay: 35;
+  --z-hud: 40;
+  --z-banner: 55;
+  --z-modal: 70;
+  --z-particles: 80;
+  --z-crt: 90;
+}
+
+@media (max-width: 1199px) {
+  :root {
+    --card-w: clamp(60px, 6.2vw, 78px);
+    --trick-card-w: clamp(56px, 5.6vw, 74px);
+  }
+}
+
+@media (max-width: 899px) {
+  :root {
+    --card-w: clamp(52px, 7.2vw, 68px);
+    --trick-card-w: clamp(50px, 6.6vw, 64px);
+  }
+}
+
+@media (max-width: 639px) {
+  :root {
+    --card-w: clamp(46px, 12.2vw, 56px);
+    --trick-card-w: clamp(46px, 12vw, 58px);
+  }
+}

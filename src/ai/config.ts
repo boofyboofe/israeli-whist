@@ -1,0 +1,81 @@
+import type { GameAction, PlayerView } from '../engine';
+
+/**
+ * Feature-flagged configuration for deterministic AI model generations.
+ * Every flag defaults to false in BASELINE_AI_CONFIG (v0-baseline).
+ */
+export interface AiConfig {
+  /** v1: Hand-aware dynamic estimatePDown + tightened medium-honor/trump-length bidding weights. */
+  readonly calibratedBidding: boolean;
+  /** v2: Sharper bidding-history priors (declarer, 0-bid, high-bid, passed-hand cap) in Sinkhorn/IPF. */
+  readonly biddingBeliefPriors: boolean;
+  /** v3: Explicit zero-bid bust/anti-rescue tactics & stronger leader pressure in midgame play. */
+  readonly zeroDefenseAndPressure: boolean;
+  /** v4: Enter MaxN endgame solver at 6 remaining tricks + midgame lead-control evaluation. */
+  readonly deeperMidgameSearch: boolean;
+  /** v5: Multi-world MaxN at 5 & 6 tricks + exact MaxN upper-bound cutoff pruning. */
+  readonly multiWorldEndgame: boolean;
+  /** v6: Void-no-ruff negative inference, avoiding-duck inference, and 5 diverse canonical worlds. */
+  readonly richPlayInferences: boolean;
+  /** v7: 2-trick lookahead in midgame (tricks 1..7). */
+  readonly midgameTwoPly: boolean;
+  /** v8: Enter MaxN endgame solver at 7 remaining tricks with controlled node budget. */
+  readonly sevenTrickEndgame: boolean;
+  /** v9: Match-score & variance-aware bidding under late-match pressure. */
+  readonly matchAwareBidding: boolean;
+  /** v10: Deterministic 5-deal rollout bidding blended with trickEstimator. */
+  readonly rolloutBidding: boolean;
+  /** v11: Up/Down table-pressure bidding + 8-deal bid-conditioned smart rollout bidding. */
+  readonly tableAwareBidding: boolean;
+  /** v12: Up to 12 diverse canonical worlds + full-round PIMC rollouts to Trick 13 in midgame. */
+  readonly pimcMidgameRollouts: boolean;
+  /** v13: Smart rollout leaf in MaxN + expanded multi-world & node budgets (5 worlds @ 5, 3 worlds @ 6). */
+  readonly deepEndgameRolloutLeaf: boolean;
+  /** v14: Active contract disruption (stronger lambdaAvg / lambdaLead opponent penalty in full-round utilities). */
+  readonly activeContractDisruption: boolean;
+  /** v15: Calibrated 16-deal bid-conditioned rollout bidding with empirical histogram blend & zero-bid safety. */
+  readonly calibratedRolloutBidding: boolean;
+  /** v16: Up to 32 canonical worlds with Bayesian posterior reweighting from play history & bid consistency. */
+  readonly bayesianWorldReweighting: boolean;
+  /** v17: Disruption-aware rollout policy (lead low into live 0-bidders, never rescue live 0-bidders). */
+  readonly smartDisruptionRollout: boolean;
+  /** v18: Ultra-deep search (7-trick MaxN with wider worlds/node budgets + 2-ply PIMC refinement in midgame). */
+  readonly ultraDeepSearch: boolean;
+  /** Optional custom depth override: max canonical worlds generated/used. */
+  readonly worldCountOverride?: number;
+  /** Optional custom depth override: remaining tricks threshold to enter exact MaxN solver. */
+  readonly endgameTricksOverride?: number;
+  /** Optional custom depth override: MaxN node budget per world. */
+  readonly endgameNodeBudgetOverride?: number;
+  /** Optional custom depth override: number of deterministic rollout deals during bidding. */
+  readonly biddingDealsOverride?: number;
+}
+
+export const BASELINE_AI_CONFIG: AiConfig = {
+  calibratedBidding: false,
+  biddingBeliefPriors: false,
+  zeroDefenseAndPressure: false,
+  deeperMidgameSearch: false,
+  multiWorldEndgame: false,
+  richPlayInferences: false,
+  midgameTwoPly: false,
+  sevenTrickEndgame: false,
+  matchAwareBidding: false,
+  rolloutBidding: false,
+  tableAwareBidding: false,
+  pimcMidgameRollouts: false,
+  deepEndgameRolloutLeaf: false,
+  activeContractDisruption: false,
+  calibratedRolloutBidding: false,
+  bayesianWorldReweighting: false,
+  smartDisruptionRollout: false,
+  ultraDeepSearch: false,
+};
+
+export interface AiModel {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly config: AiConfig;
+  computeAction(view: PlayerView): GameAction;
+}

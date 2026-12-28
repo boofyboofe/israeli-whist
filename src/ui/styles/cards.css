@@ -1,0 +1,285 @@
+/* ==================== PLAYING CARD & HAND ==================== */
+.player-hand-wrapper {
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  direction: rtl;
+  z-index: var(--z-hand);
+}
+
+.player-hand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  max-width: 100%;
+  padding: 12px 4px 4px;
+}
+
+.hand-sort-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  padding: 6px 10px;
+}
+
+@media (max-width: 768px) {
+  .player-hand-wrapper {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .player-hand {
+    width: 100%;
+    padding: 8px 4px 2px;
+  }
+
+  .hand-sort-btn {
+    padding: 4px 10px;
+    font-size: 0.74rem;
+  }
+}
+
+.player-hand-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  direction: ltr;
+  max-width: 100%;
+}
+
+.hand-card-slot {
+  position: relative;
+  margin-inline-start: -16px;
+  transition: transform 140ms ease, z-index 0ms;
+}
+
+@keyframes card-deal-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -150px, 0) scale(0.55) rotate(-14deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, 6px, 0) scale(1.04) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+.hand-card-slot--dealing {
+  opacity: 0;
+  animation: card-deal-in 420ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
+  animation-delay: var(--deal-delay, 0ms);
+}
+
+.hand-card-slot:first-child {
+  margin-inline-start: 0;
+}
+
+.hand-card-slot:hover {
+  z-index: 45;
+}
+
+@media (max-width: 899px) {
+  .hand-card-slot {
+    margin-inline-start: -14px;
+  }
+}
+
+@media (max-width: 639px) {
+  .hand-card-slot {
+    margin-inline-start: -10px;
+  }
+}
+
+@keyframes card-idle-float {
+  0%, 100% {
+    transform: translateY(0px) rotate(var(--idle-rot, 0deg));
+  }
+  50% {
+    transform: translateY(-2px) rotate(calc(var(--idle-rot, 0deg) + 1deg));
+  }
+}
+
+.playing-card-hover-zone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--card-w);
+  height: var(--card-h);
+}
+
+.playing-card-hover-zone--dimmed {
+  cursor: not-allowed;
+}
+
+.playing-card-hover-zone:hover .playing-card-face {
+  animation-play-state: paused;
+  box-shadow:
+    0 14px 28px rgba(0, 0, 0, 0.56),
+    0 4px 0 #141a20;
+}
+
+.playing-card-hover-zone:hover .playing-card--playable .playing-card-face {
+  box-shadow:
+    0 0 0 3px var(--chip-gold),
+    0 14px 28px rgba(0, 0, 0, 0.58);
+}
+
+.playing-card {
+  position: relative;
+  width: var(--card-w);
+  height: var(--card-h);
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.playing-card-tilt-layer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.playing-card-tilt-layer--active {
+  transition: transform 55ms ease-out;
+}
+
+.playing-card-face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border: 2px solid var(--card-border);
+  border-radius: 10px;
+  background: var(--card-ivory);
+  box-shadow:
+    0 4px 0 #141a20,
+    0 8px 16px rgba(0, 0, 0, 0.42);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  transition: box-shadow 120ms ease, opacity 120ms ease, filter 120ms ease;
+  animation: card-idle-float 3.4s ease-in-out infinite;
+  animation-delay: var(--idle-delay, 0s);
+}
+
+.playing-card-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle at var(--sheen-x, 50%) var(--sheen-y, 50%),
+    rgba(255, 255, 255, 0.46) 0%,
+    rgba(245, 224, 150, 0.16) 28%,
+    transparent 62%
+  );
+  mix-blend-mode: soft-light;
+  transition: opacity 150ms ease;
+}
+
+.playing-card-hover-zone:hover .playing-card-sheen {
+  opacity: 1;
+}
+
+.playing-card--trick {
+  width: var(--trick-card-w);
+  height: var(--trick-card-h);
+  cursor: default;
+}
+
+.playing-card--trick .playing-card-face {
+  animation: none;
+}
+
+.playing-card--selected {
+  z-index: 25;
+}
+
+.playing-card--selected .playing-card-face {
+  box-shadow:
+    0 0 0 3px var(--chip-purple),
+    0 12px 24px rgba(155, 93, 229, 0.55);
+}
+
+.playing-card--selected .playing-card-tilt-layer {
+  transform: translateY(-18px) scale(1.06);
+}
+
+.playing-card--trump .playing-card-face {
+  box-shadow:
+    0 0 0 2px rgba(245, 184, 46, 0.85),
+    0 4px 0 #141a20,
+    0 8px 16px rgba(0, 0, 0, 0.42);
+}
+
+.playing-card:disabled {
+  pointer-events: none;
+  cursor: default;
+}
+
+.playing-card--dimmed .playing-card-face {
+  opacity: 0.44;
+  filter: saturate(0.35);
+  animation: none;
+}
+
+.playing-card-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.trump-pip-star {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--chip-gold);
+  color: var(--chip-gold-text);
+  font-size: 0.62rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .playing-card-face,
+  .hand-card-slot--dealing {
+    animation: none;
+    opacity: 1;
+  }
+
+  .playing-card-tilt-layer {
+    transform: none !important;
+    transition: none;
+  }
+}
