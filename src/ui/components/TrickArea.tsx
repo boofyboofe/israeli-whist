@@ -110,6 +110,11 @@ export function TrickArea({
                   fourColorDeck={fourColorDeck}
                   isTrickCard
                   isPlayable={false}
+                  isTrump={
+                    view.currentTrump !== null &&
+                    view.currentTrump !== 'NT' &&
+                    play.card.suit === view.currentTrump
+                  }
                 />
                 {isWinner && !isCollecting && (
                   <span className="trick-winner-crown" aria-label="מנצח הלקיחה">

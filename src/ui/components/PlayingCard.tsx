@@ -402,7 +402,7 @@ export function PlayingCard({
     isTrickCard ? 'playing-card--trick' : '',
     isPlayable && !isTrickCard ? 'playing-card--playable' : '',
     isSelected ? 'playing-card--selected' : '',
-    isTrump && !isTrickCard ? 'playing-card--trump' : '',
+    isTrump ? 'playing-card--trump' : '',
     isDimmed && !isTrickCard ? 'playing-card--dimmed' : '',
     disabled ? 'playing-card--illegal' : '',
   ]

@@ -51,11 +51,12 @@
   justify-content: center;
   direction: ltr;
   max-width: 100%;
+  min-height: var(--card-h);
 }
 
 .hand-card-slot {
   position: relative;
-  margin-inline-start: calc(var(--card-w) * -0.22);
+  margin-inline-start: calc(var(--card-w) * -0.24);
   transition: transform 140ms ease, z-index 0ms;
 }
 
@@ -90,7 +91,7 @@
 
 @media (max-width: 899px) {
   .hand-card-slot {
-    margin-inline-start: calc(var(--card-w) * -0.28);
+    margin-inline-start: calc(var(--card-w) * -0.30);
   }
 }
 

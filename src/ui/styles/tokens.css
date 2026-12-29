@@ -60,9 +60,9 @@
   --font-mono: 'Handjet', 'Silkscreen', 'Courier New', ui-monospace, monospace;
 
   /* Responsive Card Sizing */
-  --card-w: clamp(38px, min(6.4vw, 10.2dvh), 90px);
+  --card-w: clamp(46px, min(8.4vw, 14.5dvh), 132px);
   --card-h: calc(var(--card-w) * 1.42);
-  --trick-card-w: clamp(36px, min(5.8vw, 9.2dvh), 84px);
+  --trick-card-w: clamp(42px, min(7.8vw, 13.5dvh), 124px);
   --trick-card-h: calc(var(--trick-card-w) * 1.42);
 
   /* Z-index layers */
@@ -79,21 +79,21 @@
 
 @media (max-width: 1199px) {
   :root {
-    --card-w: clamp(36px, min(6.2vw, 9.8dvh), 78px);
-    --trick-card-w: clamp(34px, min(5.6vw, 8.8dvh), 74px);
+    --card-w: clamp(42px, min(8.2vw, 13.5dvh), 112px);
+    --trick-card-w: clamp(38px, min(7.4vw, 12.5dvh), 104px);
   }
 }
 
 @media (max-width: 899px) {
   :root {
-    --card-w: clamp(34px, min(7.2vw, 9.2dvh), 68px);
-    --trick-card-w: clamp(32px, min(6.6vw, 8.4dvh), 64px);
+    --card-w: clamp(38px, min(8.5vw, 12dvh), 92px);
+    --trick-card-w: clamp(36px, min(7.6vw, 11dvh), 86px);
   }
 }
 
 @media (max-width: 639px) {
   :root {
-    --card-w: clamp(32px, min(11.5vw, 8.5dvh), 56px);
-    --trick-card-w: clamp(30px, min(11vw, 8dvh), 58px);
+    --card-w: clamp(34px, min(12vw, 10dvh), 68px);
+    --trick-card-w: clamp(32px, min(11.5vw, 9.2dvh), 66px);
   }
 }
