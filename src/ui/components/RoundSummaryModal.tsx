@@ -4,9 +4,18 @@ import type { RoundScoreBreakdown, Seat } from '../../engine';
 import { getTrumpColor, SEAT_NAMES, TRUMP_NAMES_HE, TRUMP_SYMBOLS } from '../state/constants';
 import { SparkleField } from './SparkleField';
 
+interface RoundReadyState {
+  readyCount: number;
+  totalHumans: number;
+  isReady: boolean;
+}
+
 interface RoundSummaryModalProps {
   breakdown: RoundScoreBreakdown;
   fourColorDeck: boolean;
+  mySeat?: Seat;
+  seatNames?: Record<Seat, string>;
+  readyState?: RoundReadyState;
   onNextRound: () => void;
 }
 
@@ -15,6 +24,9 @@ const SEATS: readonly Seat[] = [0, 1, 2, 3];
 export function RoundSummaryModal({
   breakdown,
   fourColorDeck,
+  mySeat = 0,
+  seatNames = SEAT_NAMES,
+  readyState,
   onNextRound,
 }: RoundSummaryModalProps) {
   const { prevOrder, newOrder, rankDiffs, hasOrderChange } = useMemo(() => {
@@ -80,7 +92,7 @@ export function RoundSummaryModal({
 
   const displayOrder = showFinalOrder ? newOrder : prevOrder;
   const isHumanHappy =
-    breakdown.deltas[0] > 0 && breakdown.bids[0] === breakdown.tricksWon[0];
+    breakdown.deltas[mySeat] > 0 && breakdown.bids[mySeat] === breakdown.tricksWon[mySeat];
   const trumpColor = getTrumpColor(breakdown.trump, fourColorDeck);
 
   return (
@@ -148,7 +160,7 @@ export function RoundSummaryModal({
                     layout: { type: 'spring', stiffness: 300, damping: 24 },
                   }}
                   className={`round-summary-row ${
-                    seat === 0 ? 'round-summary-row--human' : ''
+                    seat === mySeat ? 'round-summary-row--human' : ''
                   } ${
                     showFinalOrder && rankDiff > 0
                       ? 'round-summary-row--up'
@@ -160,10 +172,10 @@ export function RoundSummaryModal({
                   <td className="round-summary-rank">
                     <span className="ltr-num mono-num">{idx + 1}</span>
                   </td>
-                  <td style={{ fontWeight: seat === 0 ? 800 : 600 }}>
+                  <td style={{ fontWeight: seat === mySeat ? 800 : 600 }}>
                     <span className="round-summary-player">
                       <span>
-                        {SEAT_NAMES[seat]}
+                        {seatNames[seat]}
                         {breakdown.declarer === seat ? ' 👑' : ''}
                       </span>
                       {showFinalOrder && rankDiff > 0 && (
@@ -210,9 +222,14 @@ export function RoundSummaryModal({
           type="button"
           data-testid="btn-next-round"
           className="balatro-btn balatro-btn--gold balatro-btn--lg"
+          disabled={readyState?.isReady}
           onClick={onNextRound}
         >
-          המשך לסיבוב הבא ◀
+          {readyState?.isReady
+            ? `ממתין לשאר השחקנים (${readyState.readyCount}/${readyState.totalHumans})...`
+            : readyState && readyState.totalHumans > 1
+              ? `מוכן לסיבוב הבא (${readyState.readyCount}/${readyState.totalHumans}) ◀`
+              : 'המשך לסיבוב הבא ◀'}
         </button>
       </div>
     </div>

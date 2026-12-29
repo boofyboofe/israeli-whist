@@ -1,9 +1,16 @@
 import type { PlayerView } from '../../engine';
 import { getTrumpColor, TRUMP_NAMES_HE, TRUMP_SYMBOLS } from '../state/constants';
 
+interface RoomBadgeProps {
+  roomCode: string;
+  isHost: boolean;
+  onCopyInvite: () => void;
+}
+
 interface TopHudBarProps {
   view: PlayerView;
   fourColorDeck: boolean;
+  roomBadge?: RoomBadgeProps;
   onOpenScoreboard: () => void;
   onOpenSettings: () => void;
 }
@@ -35,6 +42,7 @@ function GoldChipIcon() {
 export function TopHudBar({
   view,
   fourColorDeck,
+  roomBadge,
   onOpenScoreboard,
   onOpenSettings,
 }: TopHudBarProps) {
@@ -120,6 +128,18 @@ export function TopHudBar({
       </div>
 
       <div className="hud-group hud-group--left">
+        {roomBadge && (
+          <button
+            type="button"
+            className="balatro-btn hud-btn mp-hud-room-btn"
+            data-testid="hud-room-badge"
+            title="לחץ להעתקת קישור הזמנה לחדר"
+            onClick={roomBadge.onCopyInvite}
+          >
+            <span>{roomBadge.isHost ? '👑' : '🔗'}</span>
+            <span className="ltr-num mono-num">{roomBadge.roomCode}</span>
+          </button>
+        )}
         <button
           type="button"
           className="balatro-btn hud-btn"

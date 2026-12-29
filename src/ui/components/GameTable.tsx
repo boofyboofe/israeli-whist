@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { BidAction, Card, CompletedTrick, GameAction, PlayerView } from '../../engine';
+import type { BidAction, Card, CompletedTrick, GameAction, PlayerView, Seat } from '../../engine';
 import type { TrickResolutionPhase } from '../state/useGameController';
 import type { AiDifficultySelection } from '../../ai';
 import { TopHudBar } from './TopHudBar';
@@ -13,7 +13,7 @@ import { ScoreboardModal } from './ScoreboardModal';
 import { RulesQuickModal } from './RulesQuickModal';
 import { SettingsModal } from './SettingsModal';
 import { GameOverModal } from './GameOverModal';
-import { SEAT_NAMES } from '../state/constants';
+import { getSeatAtVisualSlot, SEAT_NAMES } from '../state/constants';
 
 interface GameTableProps {
   view: PlayerView;
@@ -26,6 +26,12 @@ interface GameTableProps {
   soundEnabled: boolean;
   isFastMode: boolean;
   bannerText: string | null;
+  seatNames?: Record<Seat, string>;
+  seatBadges?: Partial<Record<Seat, 'host' | 'bot' | 'disconnected'>>;
+  onReplaceWithBot?: (seat: Seat) => void;
+  roomBadge?: { roomCode: string; isHost: boolean; onCopyInvite: () => void };
+  roundReadyState?: { readyCount: number; totalHumans: number; isReady: boolean };
+  isMultiplayerGuest?: boolean;
   onDispatchAction: (action: GameAction) => void;
   onContinueAfterTrick?: () => void;
   onAdvanceRound: () => void;
@@ -47,6 +53,12 @@ export function GameTable({
   soundEnabled,
   isFastMode,
   bannerText,
+  seatNames = SEAT_NAMES,
+  seatBadges,
+  onReplaceWithBot,
+  roomBadge,
+  roundReadyState,
+  isMultiplayerGuest = false,
   onDispatchAction,
   onContinueAfterTrick,
   onAdvanceRound,
@@ -62,10 +74,10 @@ export function GameTable({
   const [frischSelectedIds, setFrischSelectedIds] = useState<string[]>([]);
 
   useEffect(() => {
-    if (view.phase !== 'frisch_passing' || view.hasCommittedFrisch[0]) {
+    if (view.phase !== 'frisch_passing' || view.hasCommittedFrisch[view.mySeat]) {
       setFrischSelectedIds([]);
     }
-  }, [view.phase, view.frischCount, view.hasCommittedFrisch]);
+  }, [view.phase, view.frischCount, view.hasCommittedFrisch, view.mySeat]);
 
   // Keyboard shortcut: Space / Enter to continue after trick win
   useEffect(() => {
@@ -104,7 +116,7 @@ export function GameTable({
     if (selectedFrischCards.length !== 3) return;
     onDispatchAction({
       type: 'commitFrischPass',
-      seat: 0,
+      seat: view.mySeat,
       cards: [
         selectedFrischCards[0],
         selectedFrischCards[1],
@@ -121,17 +133,17 @@ export function GameTable({
   const handlePlayCard = (card: Card) => {
     onDispatchAction({
       type: 'playCard',
-      seat: 0,
+      seat: view.mySeat,
       card,
     });
   };
 
   const isHumanBidding =
     (view.phase === 'bidding_opening' || view.phase === 'bidding_contract') &&
-    view.currentTurn === 0;
+    view.currentTurn === view.mySeat;
 
   const isHumanFrisch =
-    view.phase === 'frisch_passing' && !view.hasCommittedFrisch[0];
+    view.phase === 'frisch_passing' && !view.hasCommittedFrisch[view.mySeat];
 
   const isWaitingAi =
     !isHumanBidding &&
@@ -141,12 +153,18 @@ export function GameTable({
       view.phase === 'frisch_passing');
 
   const pendingTrickWinner = resolvingTrick ? resolvingTrick.winner : null;
+  const topSeat = getSeatAtVisualSlot(2, view.mySeat);
+  const leftSeat = getSeatAtVisualSlot(1, view.mySeat);
+  const rightSeat = getSeatAtVisualSlot(3, view.mySeat);
+  const bottomSeat = view.mySeat;
+  const isMultiplayer = roomBadge !== undefined;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', minHeight: 0, overflow: 'hidden' }}>
       <TopHudBar
         view={view}
         fourColorDeck={fourColorDeck}
+        roomBadge={roomBadge}
         onOpenScoreboard={() => setShowScoreboard(true)}
         onOpenSettings={() => setShowSettings(true)}
       />
@@ -162,11 +180,33 @@ export function GameTable({
           className={`table-arena ${isFastMode ? 'table-arena--static' : ''}`}
         >
           <div className="seat-pos-2">
-            <PlayerSeat view={view} seat={2} pendingTrickWinner={pendingTrickWinner} />
+            <PlayerSeat
+              view={view}
+              seat={topSeat}
+              pendingTrickWinner={pendingTrickWinner}
+              seatNames={seatNames}
+              statusBadge={seatBadges?.[topSeat]}
+              onReplaceWithBot={
+                onReplaceWithBot && seatBadges?.[topSeat] === 'disconnected'
+                  ? () => onReplaceWithBot(topSeat)
+                  : undefined
+              }
+            />
           </div>
 
           <div className="seat-pos-1">
-            <PlayerSeat view={view} seat={1} pendingTrickWinner={pendingTrickWinner} />
+            <PlayerSeat
+              view={view}
+              seat={leftSeat}
+              pendingTrickWinner={pendingTrickWinner}
+              seatNames={seatNames}
+              statusBadge={seatBadges?.[leftSeat]}
+              onReplaceWithBot={
+                onReplaceWithBot && seatBadges?.[leftSeat] === 'disconnected'
+                  ? () => onReplaceWithBot(leftSeat)
+                  : undefined
+              }
+            />
           </div>
 
           <div className="table-center">
@@ -176,6 +216,7 @@ export function GameTable({
               trickResolutionPhase={trickResolutionPhase}
               fourColorDeck={fourColorDeck}
               isBackdrop={isHumanBidding || isHumanFrisch || isWaitingAi}
+              seatNames={seatNames}
               onContinueAfterTrick={onContinueAfterTrick}
             />
 
@@ -191,6 +232,7 @@ export function GameTable({
               <FrischOverlay
                 view={view}
                 selectedCards={selectedFrischCards}
+                seatNames={isMultiplayer ? seatNames : undefined}
                 onConfirm={handleConfirmFrisch}
                 onClear={() => setFrischSelectedIds([])}
               />
@@ -199,18 +241,37 @@ export function GameTable({
             {isWaitingAi && (
               <div className="balatro-chip balatro-chip--gold" role="status" style={{ position: 'relative', zIndex: 2 }}>
                 {view.phase === 'frisch_passing'
-                  ? 'שחקני המחשב בוחרים 3 קלפים לפריש...'
-                  : `ממתין להכרזה של ${SEAT_NAMES[view.currentTurn]}...`}
+                  ? isMultiplayer
+                    ? 'ממתין לשחקנים אחרים לפריש...'
+                    : 'שחקני המחשב בוחרים 3 קלפים לפריש...'
+                  : `ממתין להכרזה של ${seatNames[view.currentTurn]}...`}
               </div>
             )}
           </div>
 
           <div className="seat-pos-3">
-            <PlayerSeat view={view} seat={3} pendingTrickWinner={pendingTrickWinner} />
+            <PlayerSeat
+              view={view}
+              seat={rightSeat}
+              pendingTrickWinner={pendingTrickWinner}
+              seatNames={seatNames}
+              statusBadge={seatBadges?.[rightSeat]}
+              onReplaceWithBot={
+                onReplaceWithBot && seatBadges?.[rightSeat] === 'disconnected'
+                  ? () => onReplaceWithBot(rightSeat)
+                  : undefined
+              }
+            />
           </div>
 
           <div className="seat-pos-0">
-            <PlayerSeat view={view} seat={0} pendingTrickWinner={pendingTrickWinner} />
+            <PlayerSeat
+              view={view}
+              seat={bottomSeat}
+              pendingTrickWinner={pendingTrickWinner}
+              seatNames={seatNames}
+              statusBadge={seatBadges?.[bottomSeat]}
+            />
             <PlayerHand
               view={view}
               fourColorDeck={fourColorDeck}
@@ -229,6 +290,9 @@ export function GameTable({
         <RoundSummaryModal
           breakdown={view.lastRoundBreakdown}
           fourColorDeck={fourColorDeck}
+          mySeat={view.mySeat}
+          seatNames={seatNames}
+          readyState={roundReadyState}
           onNextRound={onAdvanceRound}
         />
       )}
@@ -236,6 +300,8 @@ export function GameTable({
       {view.phase === 'game_over' && resolvingTrick === null && (
         <GameOverModal
           view={view}
+          seatNames={seatNames}
+          isMultiplayerGuest={isMultiplayerGuest}
           onPlayAgain={onPlayAgain}
           onBackToMenu={onNewGame}
           onOpenScoreboard={() => setShowScoreboard(true)}
@@ -243,7 +309,11 @@ export function GameTable({
       )}
 
       {showScoreboard && (
-        <ScoreboardModal view={view} onClose={() => setShowScoreboard(false)} />
+        <ScoreboardModal
+          view={view}
+          seatNames={seatNames}
+          onClose={() => setShowScoreboard(false)}
+        />
       )}
 
       {showSettings && (

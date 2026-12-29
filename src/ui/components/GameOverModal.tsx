@@ -30,6 +30,8 @@ function GoldChipIcon() {
 
 interface GameOverModalProps {
   view: PlayerView;
+  seatNames?: Record<Seat, string>;
+  isMultiplayerGuest?: boolean;
   onPlayAgain: () => void;
   onBackToMenu: () => void;
   onOpenScoreboard: () => void;
@@ -39,14 +41,16 @@ const SEATS: readonly Seat[] = [0, 1, 2, 3];
 
 export function GameOverModal({
   view,
+  seatNames = SEAT_NAMES,
+  isMultiplayerGuest = false,
   onPlayAgain,
   onBackToMenu,
   onOpenScoreboard,
 }: GameOverModalProps) {
   const standings = [...SEATS].sort((a, b) => view.scores[b] - view.scores[a] || a - b);
   const winnerSeat = view.winnerSeat ?? standings[0];
-  const isHumanWin = winnerSeat === 0;
-  const titleText = `${SEAT_NAMES[winnerSeat]} ניצח במשחק!`;
+  const isHumanWin = winnerSeat === view.mySeat;
+  const titleText = `${seatNames[winnerSeat]} ניצח במשחק!`;
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true">
@@ -98,7 +102,7 @@ export function GameOverModal({
                 <span className="podium-player">
                   <span className="podium-rank ltr-num">#{idx + 1}</span>
                   <span>
-                    {SEAT_NAMES[seat]}
+                    {seatNames[seat]}
                     {seat === winnerSeat ? ' 👑' : ''}
                   </span>
                 </span>
@@ -116,14 +120,25 @@ export function GameOverModal({
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, delay: 0.68 }}
         >
-          <button
-            type="button"
-            data-testid="btn-play-again"
-            className="balatro-btn balatro-btn--purple balatro-btn--lg gameover-play-again-btn"
-            onClick={onPlayAgain}
-          >
-            שחק שוב
-          </button>
+          {isMultiplayerGuest ? (
+            <button
+              type="button"
+              data-testid="btn-play-again"
+              className="balatro-btn balatro-btn--purple balatro-btn--lg gameover-play-again-btn"
+              disabled
+            >
+              ממתין למארח למשחק חדש...
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="btn-play-again"
+              className="balatro-btn balatro-btn--purple balatro-btn--lg gameover-play-again-btn"
+              onClick={onPlayAgain}
+            >
+              שחק שוב
+            </button>
+          )}
           <button
             type="button"
             data-testid="btn-gameover-scoreboard"

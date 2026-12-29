@@ -1,0 +1,383 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_SETTINGS,
+  getLegalBidActions,
+  getLegalCards,
+  type Seat,
+} from '../../src/engine';
+import {
+  MultiplayerRoomManager,
+  createInMemoryMesh,
+  type MultiplayerRoomSnapshot,
+  type RecordedSend,
+  type ViewSyncPayload,
+} from '../../src/multiplayer';
+
+async function flushMicrotasks(turns = 12): Promise<void> {
+  for (let i = 0; i < turns; i++) {
+    await Promise.resolve();
+  }
+}
+
+async function waitFor(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
+  const start = Date.now();
+  while (!predicate()) {
+    if (Date.now() - start > timeoutMs) {
+      throw new Error('waitFor timed out');
+    }
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+interface TestPeer {
+  readonly manager: MultiplayerRoomManager;
+  readonly peerId: string;
+  getSnapshot: () => MultiplayerRoomSnapshot;
+  leave: () => void;
+}
+
+function createPeer(
+  mesh: ReturnType<typeof createInMemoryMesh>,
+  playerId: string,
+  playerName: string,
+  peerId: string,
+  options?: { botDelayMs?: number; trickPauseMs?: number; seed?: number },
+): TestPeer {
+  let latest: MultiplayerRoomSnapshot | null = null;
+  let leaveFn: (() => void) | null = null;
+
+  const manager = new MultiplayerRoomManager({
+    adapterFactory: (code) => {
+      const adapter = mesh.join(code, peerId);
+      leaveFn = () => adapter.leave();
+      return adapter;
+    },
+    playerId,
+    playerName,
+    botDelayMs: options?.botDelayMs ?? 5,
+    trickPauseMs: options?.trickPauseMs ?? 0,
+    seedProvider: () => options?.seed,
+    onSnapshot: (snap) => {
+      latest = snap;
+    },
+  });
+
+  return {
+    manager,
+    peerId,
+    getSnapshot: () => latest ?? manager.getSnapshot(),
+    leave: () => leaveFn?.(),
+  };
+}
+
+function pickLegalActionForPeer(snap: MultiplayerRoomSnapshot) {
+  const view = snap.view!;
+  if (view.phase === 'frisch_passing' && !view.hasCommittedFrisch[view.mySeat]) {
+    return {
+      type: 'commitFrischPass' as const,
+      seat: view.mySeat,
+      cards: [view.myHand[0], view.myHand[1], view.myHand[2]] as const,
+    };
+  }
+  if (view.phase === 'bidding_opening' && view.currentTurn === view.mySeat) {
+    return {
+      type: 'openBid' as const,
+      seat: view.mySeat,
+      tricks: view.minBid,
+      trump: 'spades' as const,
+    };
+  }
+  if (view.phase === 'bidding_contract' && view.currentTurn === view.mySeat) {
+    const legal = getLegalBidActions(view, view.mySeat);
+    return legal.find((a) => a.type === 'keepTrump') ?? legal[0];
+  }
+  if (view.phase === 'trick_play' && view.currentTurn === view.mySeat) {
+    const lead =
+      view.currentTrick.length > 0 ? view.currentTrick[0].card.suit : null;
+    const legal = getLegalCards(view.myHand, lead);
+    return {
+      type: 'playCard' as const,
+      seat: view.mySeat,
+      card: legal[0],
+    };
+  }
+  return null;
+}
+
+describe('MultiplayerRoomManager (P2P Option 1B)', () => {
+  it('strictly isolates PlayerView per peer and never broadcasts views or leaks secrets', async () => {
+    const sent: RecordedSend[] = [];
+    const mesh = createInMemoryMesh({ onSend: (rec) => sent.push(rec) });
+
+    const p0 = createPeer(mesh, 'id-0', 'Alice', 'peer-0', { seed: 42 });
+    const p1 = createPeer(mesh, 'id-1', 'Bob', 'peer-1');
+    const p2 = createPeer(mesh, 'id-2', 'Carol', 'peer-2');
+    const p3 = createPeer(mesh, 'id-3', 'Dave', 'peer-3');
+
+    const code = p0.manager.createRoom('TEST1', { ...DEFAULT_SETTINGS, targetRounds: 3 });
+    p1.manager.joinRoom(code);
+    p2.manager.joinRoom(code);
+    p3.manager.joinRoom(code);
+    await flushMicrotasks(20);
+
+    expect(p0.getSnapshot().lobby?.seats.filter((s) => s.kind === 'human')).toHaveLength(4);
+
+    p0.manager.startGame();
+    await flushMicrotasks(20);
+
+    const peers = [p0, p1, p2, p3];
+    const allCardIds = new Set<string>();
+    const handsBySeat = new Map<Seat, Set<string>>();
+
+    for (const p of peers) {
+      const snap = p.getSnapshot();
+      expect(snap.view).not.toBeNull();
+      expect(snap.view!.myHand).toHaveLength(13);
+      expect('hands' in (snap.view as unknown as Record<string, unknown>)).toBe(false);
+      expect('seed' in (snap.view as unknown as Record<string, unknown>)).toBe(false);
+      expect('rngState' in (snap.view as unknown as Record<string, unknown>)).toBe(false);
+
+      const ids = new Set(snap.view!.myHand.map((c) => c.id));
+      handsBySeat.set(snap.view!.mySeat, ids);
+      for (const id of ids) allCardIds.add(id);
+    }
+
+    expect(allCardIds.size).toBe(52);
+
+    // Every single `view` send must have an explicit targetPeerId matching its payload's mySeat
+    const viewSends = sent.filter((s) => s.channel === 'view');
+    expect(viewSends.length).toBeGreaterThanOrEqual(3);
+    for (const rec of viewSends) {
+      expect(rec.targetPeerId).toBeDefined();
+      const payload = rec.data as ViewSyncPayload;
+      const targetSeat = payload.view.mySeat;
+      expect('hands' in (payload.view as unknown as Record<string, unknown>)).toBe(false);
+      expect('hands' in (payload.checkpoint as unknown as Record<string, unknown>)).toBe(false);
+      expect('seed' in (payload.checkpoint as unknown as Record<string, unknown>)).toBe(false);
+
+      const recipientHand = handsBySeat.get(targetSeat)!;
+      for (const c of payload.view.myHand) {
+        expect(recipientHand.has(c.id)).toBe(true);
+      }
+      for (const [otherSeat, otherHand] of handsBySeat.entries()) {
+        if (otherSeat === targetSeat) continue;
+        for (const c of payload.view.myHand) {
+          expect(otherHand.has(c.id)).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('rejects spoofed actions where a guest attempts to act for another seat', async () => {
+    const mesh = createInMemoryMesh();
+    const p0 = createPeer(mesh, 'id-0', 'Host', 'peer-0', { seed: 10 });
+    const p1 = createPeer(mesh, 'id-1', 'Guest', 'peer-1');
+
+    const code = p0.manager.createRoom('SP00F');
+    p1.manager.joinRoom(code);
+    await flushMicrotasks(20);
+
+    p0.manager.startGame();
+    await flushMicrotasks(20);
+
+    const hostSeat = p0.getSnapshot().mySeat!;
+    const guestSeat = p1.getSnapshot().mySeat!;
+    expect(hostSeat).not.toBe(guestSeat);
+
+    const beforeHistoryLen = p0.getSnapshot().view!.biddingHistory.length;
+    // Guest pretends to act for seat 0 (or whichever seat is NOT guestSeat)
+    p1.manager.dispatchAction({
+      type: 'openBid',
+      seat: hostSeat,
+      tricks: 7,
+      trump: 'NT',
+    });
+    await flushMicrotasks(20);
+
+    expect(p0.getSnapshot().view!.biddingHistory.length).toBe(beforeHistoryLen);
+  });
+
+  it('plays a full round with 2 humans and 2 auto-filled bots through round_scoring and advanceRound', async () => {
+    const mesh = createInMemoryMesh();
+    const p0 = createPeer(mesh, 'id-0', 'Host', 'peer-0', {
+      seed: 101,
+      botDelayMs: 5,
+      trickPauseMs: 0,
+    });
+    const p1 = createPeer(mesh, 'id-1', 'Guest', 'peer-1', {
+      botDelayMs: 5,
+      trickPauseMs: 0,
+    });
+
+    const code = p0.manager.createRoom('BOTS1', { ...DEFAULT_SETTINGS, targetRounds: 3 });
+    p1.manager.joinRoom(code);
+    await flushMicrotasks(20);
+
+    p0.manager.startGame();
+    await flushMicrotasks(20);
+
+    // 2 humans + 2 bots
+    expect(p0.getSnapshot().lobby?.seats.filter((s) => s.kind === 'bot')).toHaveLength(2);
+
+    // Drive human actions whenever it is p0's or p1's turn until round_scoring
+    const deadline = Date.now() + 8000;
+    while (p0.getSnapshot().view?.phase !== 'round_scoring') {
+      if (Date.now() > deadline) {
+        throw new Error(`Round did not finish in time; phase=${p0.getSnapshot().view?.phase}`);
+      }
+      for (const p of [p0, p1]) {
+        const snap = p.getSnapshot();
+        if (snap.view) {
+          const act = pickLegalActionForPeer(snap);
+          if (act) {
+            p.manager.dispatchAction(act);
+          }
+        }
+      }
+      await new Promise((r) => setTimeout(r, 12));
+    }
+
+    await waitFor(() => p1.getSnapshot().view?.phase === 'round_scoring');
+    expect(p0.getSnapshot().view!.scores).toEqual(p1.getSnapshot().view!.scores);
+    expect(p0.getSnapshot().view!.completedRounds).toBe(1);
+
+    // Both humans must mark ready to advance to round 2
+    p0.manager.markReadyForNextRound();
+    await flushMicrotasks(15);
+    expect(p0.getSnapshot().view!.phase).toBe('round_scoring');
+
+    p1.manager.markReadyForNextRound();
+    await waitFor(
+      () =>
+        p0.getSnapshot().view?.phase === 'bidding_opening' &&
+        p1.getSnapshot().view?.phase === 'bidding_opening',
+    );
+    expect(p0.getSnapshot().view!.roundNumber).toBe(2);
+    expect(p1.getSnapshot().view!.roundNumber).toBe(2);
+  }, 15000);
+
+  it('performs Option 1B host migration mid-round: next lowest seat takes over and redeals with preserved scores', async () => {
+    const mesh = createInMemoryMesh();
+    const p0 = createPeer(mesh, 'id-0', 'Alice', 'peer-0', {
+      seed: 202,
+      botDelayMs: 5,
+      trickPauseMs: 0,
+    });
+    const p1 = createPeer(mesh, 'id-1', 'Bob', 'peer-1', {
+      seed: 303,
+      botDelayMs: 5,
+      trickPauseMs: 0,
+    });
+    const p2 = createPeer(mesh, 'id-2', 'Carol', 'peer-2', {
+      seed: 404,
+      botDelayMs: 5,
+      trickPauseMs: 0,
+    });
+
+    const code = p0.manager.createRoom('MIGR1', { ...DEFAULT_SETTINGS, targetRounds: 5 });
+    p1.manager.joinRoom(code);
+    p2.manager.joinRoom(code);
+    await flushMicrotasks(20);
+
+    p0.manager.startGame();
+    await flushMicrotasks(20);
+
+    // Complete Round 1 cleanly so scores & roundHistory are non-empty
+    const deadline = Date.now() + 8000;
+    while (p0.getSnapshot().view?.phase !== 'round_scoring') {
+      if (Date.now() > deadline) {
+        throw new Error('Round 1 did not finish in time');
+      }
+      for (const p of [p0, p1, p2]) {
+        const act = p.getSnapshot().view ? pickLegalActionForPeer(p.getSnapshot()) : null;
+        if (act) p.manager.dispatchAction(act);
+      }
+      await new Promise((r) => setTimeout(r, 12));
+    }
+
+    await waitFor(() => p1.getSnapshot().view?.phase === 'round_scoring');
+    const savedScores = [...p0.getSnapshot().view!.scores];
+    const savedRoundHistoryLen = p0.getSnapshot().view!.roundHistory.length;
+    expect(savedRoundHistoryLen).toBe(1);
+
+    // Advance to Round 2
+    p0.manager.markReadyForNextRound();
+    p1.manager.markReadyForNextRound();
+    p2.manager.markReadyForNextRound();
+    await waitFor(() => p1.getSnapshot().view?.roundNumber === 2);
+
+    const p1OldHand = p1.getSnapshot().view!.myHand.map((c) => c.id);
+
+    // Disconnect Host (p0) mid-round!
+    p0.manager.leave();
+    await flushMicrotasks(30);
+
+    // Seat 1 (p1) must become the new Host, Seat 0 becomes a bot, and Round 2 is redealt
+    expect(p1.getSnapshot().isHost).toBe(true);
+    expect(p2.getSnapshot().isHost).toBe(false);
+    expect(p2.getSnapshot().lobby?.hostPeerId).toBe('peer-1');
+    expect(p1.getSnapshot().lobby?.seats[0].kind).toBe('bot');
+    expect(p1.getSnapshot().view!.phase).toBe('bidding_opening');
+    expect(p1.getSnapshot().view!.roundNumber).toBe(2);
+    expect(p1.getSnapshot().view!.completedRounds).toBe(1);
+    expect(p1.getSnapshot().view!.scores).toEqual(savedScores);
+    expect(p1.getSnapshot().view!.roundHistory).toHaveLength(savedRoundHistoryLen);
+    expect(p1.getSnapshot().lastNotice).toContain('קיבל את האירוח');
+    expect(p2.getSnapshot().lastNotice).toContain('קיבל את האירוח');
+
+    // Fresh hands were dealt
+    const p1NewHand = p1.getSnapshot().view!.myHand.map((c) => c.id);
+    expect(p1NewHand).toHaveLength(13);
+    expect(p1NewHand).not.toEqual(p1OldHand);
+  }, 15000);
+
+  it('preserves round_scoring cleanly when host leaves between rounds', async () => {
+    const mesh = createInMemoryMesh();
+    const p0 = createPeer(mesh, 'id-0', 'Alice', 'peer-0', {
+      seed: 505,
+      botDelayMs: 5,
+      trickPauseMs: 0,
+    });
+    const p1 = createPeer(mesh, 'id-1', 'Bob', 'peer-1', {
+      seed: 606,
+      botDelayMs: 5,
+      trickPauseMs: 0,
+    });
+
+    const code = p0.manager.createRoom('MIGR2', { ...DEFAULT_SETTINGS, targetRounds: 5 });
+    p1.manager.joinRoom(code);
+    await flushMicrotasks(20);
+
+    p0.manager.startGame();
+    await flushMicrotasks(20);
+
+    const deadline = Date.now() + 8000;
+    while (p0.getSnapshot().view?.phase !== 'round_scoring') {
+      if (Date.now() > deadline) {
+        throw new Error('Round 1 did not finish in time');
+      }
+      for (const p of [p0, p1]) {
+        const act = p.getSnapshot().view ? pickLegalActionForPeer(p.getSnapshot()) : null;
+        if (act) p.manager.dispatchAction(act);
+      }
+      await new Promise((r) => setTimeout(r, 12));
+    }
+
+    await waitFor(() => p1.getSnapshot().view?.phase === 'round_scoring');
+    const savedScores = [...p1.getSnapshot().view!.scores];
+
+    // Host leaves right in round_scoring
+    p0.manager.leave();
+    await flushMicrotasks(30);
+
+    expect(p1.getSnapshot().isHost).toBe(true);
+    expect(p1.getSnapshot().view!.phase).toBe('round_scoring');
+    expect(p1.getSnapshot().view!.scores).toEqual(savedScores);
+
+    // New host can advance cleanly to round 2
+    p1.manager.markReadyForNextRound();
+    await waitFor(() => p1.getSnapshot().view?.phase === 'bidding_opening');
+    expect(p1.getSnapshot().view!.roundNumber).toBe(2);
+    expect(p1.getSnapshot().view!.scores).toEqual(savedScores);
+  }, 15000);
+});

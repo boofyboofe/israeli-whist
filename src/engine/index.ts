@@ -46,6 +46,8 @@ export {
 export {
   applyAction,
   createGame,
+  createGameFromCheckpoint,
+  extractCheckpoint,
   getPlayerView,
 } from './stateMachine';
 
@@ -61,6 +63,7 @@ export {
   type GameMode,
   type GameSettings,
   type GameState,
+  type MatchCheckpoint,
   type Phase,
   type PlayerView,
   type Rank,

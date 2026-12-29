@@ -37,8 +37,8 @@ export function BiddingPanel({ view, fourColorDeck, onBid }: BiddingPanelProps) 
     view.frischCount,
   ]);
 
-  const legalActions = useMemo(() => getLegalBidActions(view, 0), [view]);
-  const forbiddenKeepBid = useMemo(() => getForbiddenKeepBid(view, 0), [view]);
+  const legalActions = useMemo(() => getLegalBidActions(view, view.mySeat), [view]);
+  const forbiddenKeepBid = useMemo(() => getForbiddenKeepBid(view, view.mySeat), [view]);
 
   const legalOpenMap = useMemo(() => {
     const map = new Map<string, Extract<BidAction, { type: 'openBid' }>>();
@@ -83,7 +83,7 @@ export function BiddingPanel({ view, fourColorDeck, onBid }: BiddingPanelProps) 
     if (view.phase === 'bidding_contract') {
       if (trump === view.currentTrump) {
         return legalKeepSet.has(tricks)
-          ? { type: 'keepTrump', seat: 0, tricks }
+          ? { type: 'keepTrump', seat: view.mySeat, tricks }
           : null;
       }
       return legalChangeMap.get(`${tricks}-${trump}`) ?? null;
@@ -204,7 +204,7 @@ export function BiddingPanel({ view, fourColorDeck, onBid }: BiddingPanelProps) 
             type="button"
             data-testid="btn-pass"
             className="balatro-btn balatro-btn--crimson"
-            onClick={() => onBid({ type: 'pass', seat: 0 })}
+            onClick={() => onBid({ type: 'pass', seat: view.mySeat })}
           >
             עבור (Pass)
           </button>

@@ -14,6 +14,7 @@ import {
   type GameAction,
   type GameSettings,
   type GameState,
+  type MatchCheckpoint,
   type PlayerView,
   type Seat,
 } from './types';
@@ -87,6 +88,127 @@ export function createGame(settings?: Partial<GameSettings>, seed?: number): Gam
     scores: [0, 0, 0, 0],
     roundHistory: [],
     lastRoundBreakdown: null,
+    lastRoundCancelled: false,
+    winnerSeat: null,
+    hands,
+    pendingFrischPasses: [null, null, null, null],
+    lastFrischPassed: [[], [], [], []],
+    seed: normalizedSeed,
+    rngState,
+  };
+}
+
+/**
+ * Extracts a strictly public, non-secret checkpoint suitable for P2P host migration.
+ * Mid-round phases map to `bidding_opening` so the new host redeals the current round.
+ */
+export function extractCheckpoint(state: GameState, version = 0): MatchCheckpoint {
+  const checkpointPhase: MatchCheckpoint['phase'] =
+    state.phase === 'round_scoring' || state.phase === 'game_over'
+      ? state.phase
+      : 'bidding_opening';
+
+  return {
+    version,
+    phase: checkpointPhase,
+    settings: state.settings,
+    dealer: state.dealer,
+    roundNumber: state.roundNumber,
+    completedRounds: state.completedRounds,
+    isTiebreaker: state.isTiebreaker,
+    scores: [state.scores[0], state.scores[1], state.scores[2], state.scores[3]],
+    roundHistory: [...state.roundHistory],
+    lastRoundBreakdown: state.lastRoundBreakdown,
+    winnerSeat: state.winnerSeat,
+  };
+}
+
+/**
+ * Reconstructs a GameState from a public MatchCheckpoint.
+ * For `bidding_opening`, deals fresh hands for the current round with a new seed.
+ */
+export function createGameFromCheckpoint(
+  checkpoint: MatchCheckpoint,
+  seed?: number,
+): GameState {
+  const validatedSettings = validateSettings(checkpoint.settings, seed);
+  const normalizedSeed =
+    seed !== undefined
+      ? seed >>> 0
+      : ((Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0);
+
+  if (checkpoint.phase === 'game_over' || checkpoint.phase === 'round_scoring') {
+    return {
+      phase: checkpoint.phase,
+      settings: validatedSettings,
+      dealer: checkpoint.dealer,
+      currentTurn: nextSeat(checkpoint.dealer),
+      roundNumber: checkpoint.roundNumber,
+      completedRounds: checkpoint.completedRounds,
+      isTiebreaker: checkpoint.isTiebreaker,
+      frischCount: 0,
+      minBid: MIN_SUIT_BID,
+      hasTrump: false,
+      currentTrump: null,
+      currentHighBid: null,
+      declarer: null,
+      bids: [null, null, null, null],
+      openingPasses: 0,
+      biddingHistory: [],
+      gameMode: null,
+      trickIndex: 0,
+      currentTrick: [],
+      completedTricks: [],
+      tricksWon: [0, 0, 0, 0],
+      scores: [
+        checkpoint.scores[0],
+        checkpoint.scores[1],
+        checkpoint.scores[2],
+        checkpoint.scores[3],
+      ],
+      roundHistory: [...checkpoint.roundHistory],
+      lastRoundBreakdown: checkpoint.lastRoundBreakdown,
+      lastRoundCancelled: false,
+      winnerSeat: checkpoint.winnerSeat,
+      hands: [[], [], [], []],
+      pendingFrischPasses: [null, null, null, null],
+      lastFrischPassed: [[], [], [], []],
+      seed: normalizedSeed,
+      rngState: normalizedSeed,
+    };
+  }
+
+  const { hands, rngState } = dealHands(normalizedSeed);
+  return {
+    phase: 'bidding_opening',
+    settings: validatedSettings,
+    dealer: checkpoint.dealer,
+    currentTurn: nextSeat(checkpoint.dealer),
+    roundNumber: checkpoint.roundNumber,
+    completedRounds: checkpoint.completedRounds,
+    isTiebreaker: checkpoint.isTiebreaker,
+    frischCount: 0,
+    minBid: MIN_SUIT_BID,
+    hasTrump: false,
+    currentTrump: null,
+    currentHighBid: null,
+    declarer: null,
+    bids: [null, null, null, null],
+    openingPasses: 0,
+    biddingHistory: [],
+    gameMode: null,
+    trickIndex: 0,
+    currentTrick: [],
+    completedTricks: [],
+    tricksWon: [0, 0, 0, 0],
+    scores: [
+      checkpoint.scores[0],
+      checkpoint.scores[1],
+      checkpoint.scores[2],
+      checkpoint.scores[3],
+    ],
+    roundHistory: [...checkpoint.roundHistory],
+    lastRoundBreakdown: checkpoint.lastRoundBreakdown,
     lastRoundCancelled: false,
     winnerSeat: null,
     hands,

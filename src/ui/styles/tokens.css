@@ -93,7 +93,7 @@
 
 @media (max-width: 639px) {
   :root {
-    --card-w: clamp(34px, min(12vw, 10dvh), 68px);
-    --trick-card-w: clamp(32px, min(11.5vw, 9.2dvh), 66px);
+    --card-w: clamp(50px, min(16.2vw, 10.6dvh), 74px);
+    --trick-card-w: clamp(44px, min(13.8vw, 9.2dvh), 66px);
   }
 }

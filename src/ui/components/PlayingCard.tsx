@@ -342,6 +342,12 @@ const IDLE_HOVER: HoverState = {
   sheenY: 50,
 };
 
+function supportsFineHover(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(hover: hover) and (pointer: fine)').matches
+    : true;
+}
+
 export function PlayingCard({
   card,
   fourColorDeck,
@@ -364,7 +370,7 @@ export function PlayingCard({
   const fanRot = isTrickCard ? 0 : centerOffset * 1.1;
 
   const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
-    if (!isPlayable) return;
+    if (!isPlayable || !supportsFineHover()) return;
     const rect = cardRef.current?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
     // Measure relative to the lifted rendered center (card translates up ~20px when hovered)
@@ -387,7 +393,7 @@ export function PlayingCard({
   };
 
   const handleMouseEnter = () => {
-    if (isPlayable && !isTrickCard) {
+    if (isPlayable && !isTrickCard && supportsFineHover()) {
       soundEngine.playHoverTick();
     }
   };

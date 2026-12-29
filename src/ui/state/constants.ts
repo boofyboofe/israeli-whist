@@ -7,6 +7,16 @@ export const SEAT_NAMES: Record<Seat, string> = {
   3: 'מזרח',
 };
 
+/** Maps a logical game seat to a visual table slot (0=bottom/self, 1=left, 2=top, 3=right). */
+export function getVisualSlot(seat: Seat, mySeat: Seat): Seat {
+  return ((seat - mySeat + 4) % 4) as Seat;
+}
+
+/** Inverse of getVisualSlot: returns the logical game seat rendered at a visual slot. */
+export function getSeatAtVisualSlot(slot: Seat, mySeat: Seat): Seat {
+  return ((mySeat + slot) % 4) as Seat;
+}
+
 export const SUIT_SYMBOLS: Record<Suit, string> = {
   spades: '♠',
   hearts: '♥',
@@ -76,6 +86,7 @@ export function getTrumpColor(trump: Trump, fourColorDeck: boolean): string {
 export interface UrlParams {
   seed: number | undefined;
   fast: boolean;
+  room: string | null;
 }
 
 export function parseUrlParams(search: string = typeof window !== 'undefined' ? window.location.search : ''): UrlParams {
@@ -89,5 +100,7 @@ export function parseUrlParams(search: string = typeof window !== 'undefined' ? 
     }
   }
   const fast = params.get('fast') === '1' || params.get('fast') === 'true';
-  return { seed, fast };
+  const rawRoom = params.get('room');
+  const room = rawRoom && rawRoom.trim() !== '' ? rawRoom.trim().toUpperCase() : null;
+  return { seed, fast, room };
 }

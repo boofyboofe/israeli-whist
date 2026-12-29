@@ -14,6 +14,7 @@ interface StartScreenProps {
   onStart: (settings: GameSettings) => void;
   aiDifficulty?: AiDifficultySelection;
   onChangeAiDifficulty?: (selection: AiDifficultySelection) => void;
+  onOpenMultiplayer?: () => void;
 }
 
 function parsePositiveInt(raw: string): number | null {
@@ -34,6 +35,7 @@ export function StartScreen({
   onStart,
   aiDifficulty,
   onChangeAiDifficulty,
+  onOpenMultiplayer,
 }: StartScreenProps) {
   const [suitHierarchyEnabled, setSuitHierarchyEnabled] = useState<boolean>(
     DEFAULT_SETTINGS.suitHierarchyEnabled,
@@ -344,6 +346,17 @@ export function StartScreen({
         >
           התחל משחק
         </button>
+
+        {onOpenMultiplayer && (
+          <button
+            type="button"
+            data-testid="open-multiplayer-btn"
+            className="balatro-btn balatro-btn--blue start-mp-btn"
+            onClick={onOpenMultiplayer}
+          >
+            🌐 שחק אונליין עם חברים (P2P)
+          </button>
+        )}
       </form>
 
       {isCustomModalOpen && (

@@ -3,12 +3,17 @@ import { SEAT_NAMES, TRUMP_SYMBOLS } from '../state/constants';
 
 interface ScoreboardModalProps {
   view: PlayerView;
+  seatNames?: Record<Seat, string>;
   onClose: () => void;
 }
 
 const SEATS: readonly Seat[] = [0, 1, 2, 3];
 
-export function ScoreboardModal({ view, onClose }: ScoreboardModalProps) {
+export function ScoreboardModal({
+  view,
+  seatNames = SEAT_NAMES,
+  onClose,
+}: ScoreboardModalProps) {
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
       <div
@@ -34,7 +39,7 @@ export function ScoreboardModal({ view, onClose }: ScoreboardModalProps) {
               <th>סיבוב</th>
               <th>שליט</th>
               {SEATS.map((seat) => (
-                <th key={seat}>{SEAT_NAMES[seat]}</th>
+                <th key={seat}>{seatNames[seat]}</th>
               ))}
             </tr>
           </thead>

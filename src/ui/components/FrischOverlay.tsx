@@ -1,9 +1,10 @@
-import type { Card, PlayerView } from '../../engine';
+import type { Card, PlayerView, Seat } from '../../engine';
 import { formatRank, SUIT_SYMBOLS } from '../state/constants';
 
 interface FrischOverlayProps {
   view: PlayerView;
   selectedCards: readonly Card[];
+  seatNames?: Record<Seat, string>;
   onConfirm: () => void;
   onClear: () => void;
 }
@@ -11,10 +12,15 @@ interface FrischOverlayProps {
 export function FrischOverlay({
   view,
   selectedCards,
+  seatNames,
   onConfirm,
   onClear,
 }: FrischOverlayProps) {
   const ready = selectedCards.length === 3;
+  const leftSeat = ((view.mySeat + 1) % 4) as Seat;
+  const rightSeat = ((view.mySeat + 3) % 4) as Seat;
+  const leftLabel = seatNames ? seatNames[leftSeat] : 'מערב';
+  const rightLabel = seatNames ? seatNames[rightSeat] : 'מזרח';
 
   return (
     <section className="balatro-panel frisch-overlay" data-testid="frisch-overlay">
@@ -28,7 +34,7 @@ export function FrischOverlay({
       </div>
 
       <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-        בחר בדיוק 3 קלפים מהיד שלך כדי להעביר למערב. הקלפים שתקבל ממזרח ייחשפו רק לאחר האישור.
+        בחר בדיוק 3 קלפים מהיד שלך כדי להעביר ל-{leftLabel}. הקלפים שתקבל מ-{rightLabel} ייחשפו רק לאחר האישור.
       </p>
 
       <div className="frisch-actions">

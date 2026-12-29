@@ -61,10 +61,10 @@ export function PlayerHand({
   }, [dealSeq, isFastMode]);
 
   const canPlayTrick =
-    view.phase === 'trick_play' && view.currentTurn === 0 && !isResolvingTrick;
+    view.phase === 'trick_play' && view.currentTurn === view.mySeat && !isResolvingTrick;
 
   const canSelectFrisch =
-    view.phase === 'frisch_passing' && !view.hasCommittedFrisch[0];
+    view.phase === 'frisch_passing' && !view.hasCommittedFrisch[view.mySeat];
 
   const legalCardIds = useMemo(() => {
     if (!canPlayTrick) return new Set<string>();
@@ -92,7 +92,7 @@ export function PlayerHand({
   }, [view.myHand, sortMode]);
 
   const rows: readonly (readonly Card[])[] =
-    isNarrow && hand.length > 8
+    isNarrow && hand.length > 7
       ? [hand.slice(0, Math.ceil(hand.length / 2)), hand.slice(Math.ceil(hand.length / 2))]
       : [hand];
 

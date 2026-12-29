@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { CompletedTrick, PlayerView, Seat, TrickPlay } from '../../engine';
 import type { TrickResolutionPhase } from '../state/useGameController';
-import { SEAT_NAMES } from '../state/constants';
+import { getVisualSlot, SEAT_NAMES } from '../state/constants';
 import { PlayingCard } from './PlayingCard';
 
 interface TrickAreaProps {
@@ -10,6 +10,7 @@ interface TrickAreaProps {
   trickResolutionPhase?: TrickResolutionPhase;
   fourColorDeck: boolean;
   isBackdrop?: boolean;
+  seatNames?: Record<Seat, string>;
   onContinueAfterTrick?: () => void;
 }
 
@@ -27,6 +28,7 @@ export function TrickArea({
   trickResolutionPhase = 'idle',
   fourColorDeck,
   isBackdrop = false,
+  seatNames = SEAT_NAMES,
   onContinueAfterTrick,
 }: TrickAreaProps) {
   const wrapperRefs = useRef<Partial<Record<Seat, HTMLDivElement | null>>>({});
@@ -36,11 +38,13 @@ export function TrickArea({
     : view.currentTrick;
 
   const winnerSeat = resolvingTrick ? resolvingTrick.winner : null;
+  const winnerVisualSlot =
+    winnerSeat !== null ? getVisualSlot(winnerSeat, view.mySeat) : null;
   const isCollecting = resolvingTrick !== null && trickResolutionPhase === 'collecting';
   const isWaitingContinue = resolvingTrick !== null && trickResolutionPhase === 'waiting';
 
   useLayoutEffect(() => {
-    if (!isCollecting || winnerSeat === null) return;
+    if (!isCollecting || winnerSeat === null || winnerVisualSlot === null) return;
     const winnerEl = document.querySelector<HTMLElement>(
       `[data-testid="player-seat-${winnerSeat}"]`,
     );
@@ -65,16 +69,18 @@ export function TrickArea({
       const dy = winnerCy - (slotRect.top + slotRect.height / 2);
       wrapperEl.style.setProperty('--sweep-dx', `${dx.toFixed(1)}px`);
       wrapperEl.style.setProperty('--sweep-dy', `${dy.toFixed(1)}px`);
-      wrapperEl.style.setProperty('--sweep-rot', SWEEP_ROTS[winnerSeat]);
+      wrapperEl.style.setProperty('--sweep-rot', SWEEP_ROTS[winnerVisualSlot]);
     }
-  }, [isCollecting, winnerSeat]);
+  }, [isCollecting, winnerSeat, winnerVisualSlot]);
 
   const areaClassNames = [
     'trick-area',
     isBackdrop ? 'trick-area--backdrop' : '',
     resolvingTrick ? 'trick-area--resolved' : '',
     isWaitingContinue ? 'trick-area--waiting' : '',
-    isCollecting && winnerSeat !== null ? `trick-area--collecting trick-area--sweep-to-${winnerSeat}` : '',
+    isCollecting && winnerVisualSlot !== null
+      ? `trick-area--collecting trick-area--sweep-to-${winnerVisualSlot}`
+      : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -92,11 +98,12 @@ export function TrickArea({
       {SLOTS.map((seat) => {
         const play = plays.find((p) => p.seat === seat);
         const isWinner = winnerSeat === seat;
+        const visualSlot = getVisualSlot(seat, view.mySeat);
         return (
           <div
             key={seat}
             data-testid={`trick-slot-${seat}`}
-            className={`trick-slot trick-slot-${seat} ${isWinner ? 'trick-slot--winner' : ''}`}
+            className={`trick-slot trick-slot-${visualSlot} ${isWinner ? 'trick-slot--winner' : ''}`}
           >
             {play && (
               <div
@@ -104,7 +111,7 @@ export function TrickArea({
                 ref={(el) => {
                   wrapperRefs.current[seat] = el;
                 }}
-                className={`trick-card-wrapper trick-card-enter-${seat}`}
+                className={`trick-card-wrapper trick-card-enter-${visualSlot}`}
               >
                 <PlayingCard
                   card={play.card}
@@ -132,16 +139,16 @@ export function TrickArea({
         <button
           type="button"
           className={`trick-continue-btn balatro-btn ${
-            winnerSeat === 0 ? 'balatro-btn--emerald' : 'balatro-btn--gold'
+            winnerSeat === view.mySeat ? 'balatro-btn--emerald' : 'balatro-btn--gold'
           }`}
           data-testid="trick-continue-btn"
           onClick={onContinueAfterTrick}
           autoFocus
         >
           <span>
-            {winnerSeat === 0
+            {winnerSeat === view.mySeat
               ? 'אתה לקחת! • המשך ◀'
-              : `${SEAT_NAMES[winnerSeat]} לקח! • המשך ◀`}
+              : `${seatNames[winnerSeat]} לקח! • המשך ◀`}
           </span>
         </button>
       )}

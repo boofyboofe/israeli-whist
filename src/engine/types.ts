@@ -71,6 +71,24 @@ export interface RoundScoreBreakdown {
 }
 
 /**
+ * Public, non-secret match checkpoint used for P2P host migration (Option 1B).
+ * Never contains hidden hands, Frisch passes, or PRNG internals.
+ */
+export interface MatchCheckpoint {
+  readonly version: number;
+  readonly phase: 'bidding_opening' | 'round_scoring' | 'game_over';
+  readonly settings: GameSettings;
+  readonly dealer: Seat;
+  readonly roundNumber: number;
+  readonly completedRounds: number;
+  readonly isTiebreaker: boolean;
+  readonly scores: readonly [number, number, number, number];
+  readonly roundHistory: readonly RoundScoreBreakdown[];
+  readonly lastRoundBreakdown: RoundScoreBreakdown | null;
+  readonly winnerSeat: Seat | null;
+}
+
+/**
  * Strictly information-isolated view for a single player (Human UI or AI).
  * NEVER exposes opponents' hidden hands, unrevealed incoming Frisch cards, or PRNG internals.
  */

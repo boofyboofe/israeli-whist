@@ -6,6 +6,9 @@ interface PlayerSeatProps {
   view: PlayerView;
   seat: Seat;
   pendingTrickWinner?: Seat | null;
+  seatNames?: Record<Seat, string>;
+  statusBadge?: 'host' | 'bot' | 'disconnected';
+  onReplaceWithBot?: () => void;
 }
 
 function GoldenChipIcon() {
@@ -32,7 +35,14 @@ function GoldenChipIcon() {
   );
 }
 
-export function PlayerSeat({ view, seat, pendingTrickWinner = null }: PlayerSeatProps) {
+export function PlayerSeat({
+  view,
+  seat,
+  pendingTrickWinner = null,
+  seatNames = SEAT_NAMES,
+  statusBadge,
+  onReplaceWithBot,
+}: PlayerSeatProps) {
   const isTurn =
     (view.phase === 'bidding_opening' ||
       view.phase === 'bidding_contract' ||
@@ -64,25 +74,51 @@ export function PlayerSeat({ view, seat, pendingTrickWinner = null }: PlayerSeat
   return (
     <div
       className={`player-seat ${isTurn ? 'player-seat--active' : ''} ${
-        seat === 0 ? 'player-seat--human' : ''
-      }`}
+        seat === view.mySeat ? 'player-seat--human' : ''
+      } ${statusBadge === 'disconnected' ? 'player-seat--disconnected' : ''}`}
       data-testid={`player-seat-${seat}`}
       data-active-turn={isTurn ? 'true' : 'false'}
     >
       <div className="seat-header">
         <span className="seat-name">
           {isTurn && <span className="seat-turn-dot" aria-hidden="true" />}
-          {SEAT_NAMES[seat]}
+          {seatNames[seat]}
           {isDeclarer && <span title="כרוז">👑</span>}
         </span>
-        {isDealer && (
-          <span className="seat-badges">
+        <span className="seat-badges">
+          {statusBadge === 'host' && (
+            <span className="mp-seat-mini-badge mp-seat-mini-badge--host" title="מארח">
+              H
+            </span>
+          )}
+          {statusBadge === 'bot' && (
+            <span className="mp-seat-mini-badge mp-seat-mini-badge--bot" title="בוט">
+              BOT
+            </span>
+          )}
+          {statusBadge === 'disconnected' && (
+            <span className="mp-seat-mini-badge mp-seat-mini-badge--dc" title="מנותק">
+              !
+            </span>
+          )}
+          {isDealer && (
             <span className="dealer-chip" title="מחלק">
               D
             </span>
-          </span>
-        )}
+          )}
+        </span>
       </div>
+
+      {statusBadge === 'disconnected' && onReplaceWithBot && (
+        <button
+          type="button"
+          className="balatro-btn balatro-btn--sm balatro-btn--crimson seat-replace-bot-btn"
+          data-testid={`btn-replace-bot-${seat}`}
+          onClick={onReplaceWithBot}
+        >
+          החלף בבוט
+        </button>
+      )}
 
       <div className="seat-stats">
         <span className={tricksClass} data-testid={`seat-tricks-${seat}`}>
