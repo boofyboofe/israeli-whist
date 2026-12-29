@@ -71,6 +71,7 @@ export function PlayerSeat({ view, seat, pendingTrickWinner = null }: PlayerSeat
     >
       <div className="seat-header">
         <span className="seat-name">
+          {isTurn && <span className="seat-turn-dot" aria-hidden="true" />}
           {SEAT_NAMES[seat]}
           {isDeclarer && <span title="כרוז">👑</span>}
         </span>

@@ -146,14 +146,14 @@
   cursor: not-allowed;
 }
 
-.playing-card-hover-zone:hover .playing-card-face {
+.playing-card-hover-zone--playable:hover .playing-card-face {
   animation-play-state: paused;
   box-shadow:
     0 14px 28px rgba(0, 0, 0, 0.56),
     0 4px 0 #141a20;
 }
 
-.playing-card-hover-zone:hover .playing-card--playable .playing-card-face {
+.playing-card-hover-zone--playable:hover .playing-card--playable .playing-card-face {
   box-shadow:
     0 0 0 3px var(--chip-gold),
     0 14px 28px rgba(0, 0, 0, 0.58);
@@ -225,7 +225,7 @@
   transition: opacity 150ms ease;
 }
 
-.playing-card-hover-zone:hover .playing-card-sheen {
+.playing-card-hover-zone--playable:hover .playing-card-sheen {
   opacity: 1;
 }
 

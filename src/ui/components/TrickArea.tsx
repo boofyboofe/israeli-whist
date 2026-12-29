@@ -73,6 +73,7 @@ export function TrickArea({
     'trick-area',
     isBackdrop ? 'trick-area--backdrop' : '',
     resolvingTrick ? 'trick-area--resolved' : '',
+    isWaitingContinue ? 'trick-area--waiting' : '',
     isCollecting && winnerSeat !== null ? `trick-area--collecting trick-area--sweep-to-${winnerSeat}` : '',
   ]
     .filter(Boolean)
@@ -139,8 +140,8 @@ export function TrickArea({
         >
           <span>
             {winnerSeat === 0
-              ? 'אתה לקחת! • המשך ▶'
-              : `${SEAT_NAMES[winnerSeat]} לקח! • המשך ▶`}
+              ? 'אתה לקחת! • המשך ◀'
+              : `${SEAT_NAMES[winnerSeat]} לקח! • המשך ◀`}
           </span>
         </button>
       )}

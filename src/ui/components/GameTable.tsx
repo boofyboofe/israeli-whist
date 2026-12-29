@@ -228,6 +228,7 @@ export function GameTable({
       {view.phase === 'round_scoring' && view.lastRoundBreakdown && resolvingTrick === null && (
         <RoundSummaryModal
           breakdown={view.lastRoundBreakdown}
+          fourColorDeck={fourColorDeck}
           onNextRound={onAdvanceRound}
         />
       )}
@@ -237,6 +238,7 @@ export function GameTable({
           view={view}
           onPlayAgain={onPlayAgain}
           onBackToMenu={onNewGame}
+          onOpenScoreboard={() => setShowScoreboard(true)}
         />
       )}
 

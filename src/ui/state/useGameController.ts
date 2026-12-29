@@ -153,7 +153,6 @@ export function useGameController(): GameController {
     });
     if (humanDelta >= 25) {
       soundEngine.playVictoryFanfare();
-      juiceBus.emit({ type: 'confetti', count: 55 });
     } else if (humanDelta < 0) {
       soundEngine.playErrorThud();
       juiceBus.emit({ type: 'shake' });
@@ -322,7 +321,16 @@ export function useGameController(): GameController {
       // Check game over
       if (prev.phase !== 'game_over' && next.phase === 'game_over') {
         soundEngine.playVictoryFanfare();
-        juiceBus.emit({ type: 'confetti', count: 80 });
+        if ((next.winnerSeat ?? 0) === 0) {
+          juiceBus.emit({ type: 'confetti', count: 95 });
+        } else {
+          juiceBus.emit({
+            type: 'particles',
+            color: '#f5b82e',
+            count: 26,
+            spread: 5.5,
+          });
+        }
       }
     },
     [emitRoundScoringJuice, isFastMode],

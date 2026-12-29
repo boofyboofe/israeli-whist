@@ -36,6 +36,19 @@ export function PlayerHand({
   }, []);
 
   useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (document.querySelector('.modal-backdrop')) return;
+      e.preventDefault();
+      setSortMode((prev) => (prev === 'rank' ? 'suit' : 'rank'));
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  useEffect(() => {
     if (isFastMode || dealSeq === 0) {
       setIsDealing(false);
       return;

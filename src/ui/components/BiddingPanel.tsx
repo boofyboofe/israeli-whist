@@ -148,9 +148,7 @@ export function BiddingPanel({ view, fourColorDeck, onBid }: BiddingPanelProps) 
   for (let n = 0; n <= 13; n++) numberOptions.push(n);
 
   const currentTrumpColor = currentTrump
-    ? currentTrump === 'NT'
-      ? '#009dff'
-      : getTrumpColor(currentTrump, fourColorDeck)
+    ? getTrumpColor(currentTrump, fourColorDeck)
     : undefined;
 
   let confirmLabel = 'בחר שליט ומספר';
@@ -222,8 +220,7 @@ export function BiddingPanel({ view, fourColorDeck, onBid }: BiddingPanelProps) 
           const available = isTrumpAvailable(trump);
           const isPressed = selectedTrump === trump;
           const isCurrent = isContractPhase && trump === currentTrump;
-          const tint =
-            trump === 'NT' ? '#009dff' : getTrumpColor(trump, fourColorDeck);
+          const tint = getTrumpColor(trump, fourColorDeck);
 
           return (
             <button

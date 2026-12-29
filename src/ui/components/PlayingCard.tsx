@@ -364,6 +364,7 @@ export function PlayingCard({
   const fanRot = isTrickCard ? 0 : centerOffset * 1.1;
 
   const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
+    if (!isPlayable) return;
     const rect = cardRef.current?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
     // Measure relative to the lifted rendered center (card translates up ~20px when hovered)
@@ -409,16 +410,18 @@ export function PlayingCard({
     .filter(Boolean)
     .join(' ');
 
+  const effectiveHover = isPlayable ? hover : IDLE_HOVER;
+
   const faceStyle = {
     '--idle-rot': `${fanRot.toFixed(2)}deg`,
     '--idle-delay': `${(index * 0.14).toFixed(2)}s`,
-    '--sheen-x': `${hover.sheenX.toFixed(1)}%`,
-    '--sheen-y': `${hover.sheenY.toFixed(1)}%`,
+    '--sheen-x': `${effectiveHover.sheenX.toFixed(1)}%`,
+    '--sheen-y': `${effectiveHover.sheenY.toFixed(1)}%`,
   } as CSSProperties;
 
-  const tiltLayerStyle: CSSProperties = hover.active
+  const tiltLayerStyle: CSSProperties = effectiveHover.active
     ? {
-        transform: `perspective(500px) translate3d(${hover.tx.toFixed(1)}px, ${hover.ty.toFixed(1)}px, 16px) rotateX(${hover.rx.toFixed(1)}deg) rotateY(${hover.ry.toFixed(1)}deg) scale(1.10)`,
+        transform: `perspective(500px) translate3d(${effectiveHover.tx.toFixed(1)}px, ${effectiveHover.ty.toFixed(1)}px, 16px) rotateX(${effectiveHover.rx.toFixed(1)}deg) rotateY(${effectiveHover.ry.toFixed(1)}deg) scale(1.10)`,
       }
     : {};
 
@@ -475,7 +478,7 @@ export function PlayingCard({
         cardFace
       ) : (
         <div
-          className={`playing-card-tilt-layer ${hover.active ? 'playing-card-tilt-layer--active' : ''}`}
+          className={`playing-card-tilt-layer ${effectiveHover.active ? 'playing-card-tilt-layer--active' : ''}`}
           style={tiltLayerStyle}
         >
           {cardFace}
@@ -490,7 +493,7 @@ export function PlayingCard({
 
   return (
     <div
-      className={`playing-card-hover-zone ${hover.active ? 'playing-card-hover-zone--active' : ''} ${isDimmed ? 'playing-card-hover-zone--dimmed' : ''}`}
+      className={`playing-card-hover-zone ${isPlayable ? 'playing-card-hover-zone--playable' : ''} ${effectiveHover.active ? 'playing-card-hover-zone--active' : ''} ${isDimmed ? 'playing-card-hover-zone--dimmed' : ''}`}
       onMouseMove={handleMouseMove}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}

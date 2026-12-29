@@ -68,7 +68,7 @@ export function getSuitColor(suit: Suit, fourColorDeck: boolean): string {
 
 export function getTrumpColor(trump: Trump, fourColorDeck: boolean): string {
   if (trump === 'NT') {
-    return '#009dff';
+    return '#9b5de5';
   }
   return getSuitColor(trump, fourColorDeck);
 }

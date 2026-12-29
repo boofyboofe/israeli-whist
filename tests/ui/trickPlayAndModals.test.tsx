@@ -89,7 +89,13 @@ describe('RoundSummaryModal and GameOverModal', () => {
     };
     const onNextRound = vi.fn();
 
-    render(<RoundSummaryModal breakdown={breakdown} onNextRound={onNextRound} />);
+    render(
+      <RoundSummaryModal
+        breakdown={breakdown}
+        fourColorDeck
+        onNextRound={onNextRound}
+      />,
+    );
 
     const modal = screen.getByTestId('round-summary-modal');
     expect(modal).toHaveTextContent('+35');
@@ -116,6 +122,7 @@ describe('RoundSummaryModal and GameOverModal', () => {
         view={view}
         onPlayAgain={onPlayAgain}
         onBackToMenu={onBackToMenu}
+        onOpenScoreboard={vi.fn()}
       />,
     );
 
