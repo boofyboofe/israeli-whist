@@ -9,7 +9,7 @@ import {
 import type { AiDifficultySelection } from '../../ai';
 import {
   MultiplayerRoomManager,
-  createTrysteroAdapter,
+  createMqttRelayAdapter,
   type MultiplayerRoomSnapshot,
 } from '../../multiplayer';
 import { soundEngine } from '../audio/soundEngine';
@@ -70,6 +70,7 @@ export function useMultiplayerController(isFastMode: boolean): MultiplayerContro
   const [playerName, setPlayerNameState] = useState<string>(() => loadPlayerName());
   const [snapshot, setSnapshot] = useState<MultiplayerRoomSnapshot>({
     connectionStatus: 'disconnected',
+    connectedPeerCount: 0,
     roomCode: '',
     myPeerId: '',
     myPlayerId: playerId,
@@ -187,26 +188,35 @@ export function useMultiplayerController(isFastMode: boolean): MultiplayerContro
     [isFastMode, showBanner],
   );
 
+  const emitDiffJuiceRef = useRef(emitDiffJuice);
+  emitDiffJuiceRef.current = emitDiffJuice;
+
+  const isFastModeRef = useRef(isFastMode);
+  isFastModeRef.current = isFastMode;
+
+  const showBannerRef = useRef(showBanner);
+  showBannerRef.current = showBanner;
+
   useEffect(() => {
     const manager = new MultiplayerRoomManager({
-      adapterFactory: createTrysteroAdapter,
+      adapterFactory: createMqttRelayAdapter,
       playerId,
       playerName: loadPlayerName(),
-      botDelayMs: isFastMode ? 20 : 380,
-      trickPauseMs: isFastMode ? 120 : 1600,
+      botDelayMs: isFastModeRef.current ? 20 : 380,
+      trickPauseMs: isFastModeRef.current ? 120 : 1600,
       seedProvider: () => urlParams.seed,
       onSnapshot: (next) => {
         setSnapshot(next);
 
         if (next.lastNotice && next.lastNotice !== lastNoticeRef.current) {
           lastNoticeRef.current = next.lastNotice;
-          showBanner(next.lastNotice, 3500);
+          showBannerRef.current(next.lastNotice, 3500);
         } else if (!next.lastNotice) {
           lastNoticeRef.current = null;
         }
 
         if (next.view) {
-          emitDiffJuice(prevViewRef.current, next.view);
+          emitDiffJuiceRef.current(prevViewRef.current, next.view);
           prevViewRef.current = next.view;
         } else {
           prevViewRef.current = null;
@@ -221,7 +231,7 @@ export function useMultiplayerController(isFastMode: boolean): MultiplayerContro
       if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current);
       if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
     };
-  }, [emitDiffJuice, isFastMode, playerId, showBanner, urlParams.seed]);
+  }, [playerId, urlParams.seed]);
 
   const setPlayerName = useCallback((name: string) => {
     setPlayerNameState(name);

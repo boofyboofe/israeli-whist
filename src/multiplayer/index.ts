@@ -1,6 +1,9 @@
 export {
+  MQTT_BROKERS,
+  MQTT_TOPIC_PREFIX,
   TRYSTERO_APP_ID,
   createInMemoryMesh,
+  createMqttRelayAdapter,
   createTrysteroAdapter,
   type DataChannelHandle,
   type InMemoryMesh,

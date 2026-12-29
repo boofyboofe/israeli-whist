@@ -95,6 +95,7 @@ export class MultiplayerRoomManager {
 
   private adapter: P2PRoomAdapter | null = null;
   private channels: RoomChannels | null = null;
+  private readonly connectedPeers = new Set<string>();
   private connectionStatus: ConnectionStatus = 'disconnected';
   private roomCode = '';
   private lobby: LobbyState | null = null;
@@ -130,6 +131,7 @@ export class MultiplayerRoomManager {
 
     return {
       connectionStatus: this.connectionStatus,
+      connectedPeerCount: this.connectedPeers.size,
       roomCode: this.roomCode,
       myPeerId: this.adapter?.selfId ?? '',
       myPlayerId: this.playerId,
@@ -221,22 +223,32 @@ export class MultiplayerRoomManager {
       this.emitSnapshot();
     });
 
+    adapter.onError?.((message) => {
+      if (this.adapter !== adapter) return;
+      this.error = message;
+      this.emitSnapshot();
+    });
+
     adapter.onPeerJoin((peerId) => {
+      this.connectedPeers.add(peerId);
       if (this.isCurrentlyHost()) {
-        // Send current lobby only if we know this peer isn't waiting; actually wait for hello,
-        // or send lobby proactively so late-joiners know room exists
-        if (this.lobby) {
+        // Send lobby proactively only once hostPeerId is resolved (non-empty)
+        if (this.lobby && this.lobby.hostPeerId) {
           this.channels?.lobby.send({ lobby: this.lobby, version: this.lobbyVersion }, peerId);
         }
-      } else if (this.lobby === null) {
+      } else if (this.getMySeat() === null) {
         this.channels?.hello.send(
           { playerId: this.playerId, name: this.playerName },
           peerId,
         );
       }
+      this.emitSnapshot();
     });
 
-    adapter.onPeerLeave((peerId) => this.handlePeerLeave(peerId));
+    adapter.onPeerLeave((peerId) => {
+      this.connectedPeers.delete(peerId);
+      this.handlePeerLeave(peerId);
+    });
 
     adapter.onReady((peerId) => {
       if (!this.lobby || this.adapter !== adapter) return;
@@ -332,15 +344,21 @@ export class MultiplayerRoomManager {
     this.channels = this.bindChannels(adapter);
 
     const sendHello = () => {
-      if (this.lobby === null && this.channels) {
+      if (this.getMySeat() !== null || !this.channels) return;
+      if (this.lobby && this.lobby.hostPeerId) {
+        this.channels.hello.send(
+          { playerId: this.playerId, name: this.playerName },
+          this.lobby.hostPeerId,
+        );
+      } else {
         this.channels.hello.send({ playerId: this.playerId, name: this.playerName });
       }
     };
 
-    // Send hello right away (for already-connected peers) and retry briefly until lobby arrives
+    // Send hello right away (for already-connected peers) and retry until we actually receive a seat!
     sendHello();
     this.helloRetryTimer = setInterval(() => {
-      if (this.lobby !== null) {
+      if (this.getMySeat() !== null) {
         if (this.helloRetryTimer !== null) {
           clearInterval(this.helloRetryTimer);
           this.helloRetryTimer = null;
@@ -348,7 +366,7 @@ export class MultiplayerRoomManager {
         return;
       }
       sendHello();
-    }, 1500);
+    }, 1200);
 
     this.emitSnapshot();
   }
@@ -360,6 +378,7 @@ export class MultiplayerRoomManager {
       this.adapter = null;
     }
     this.channels = null;
+    this.connectedPeers.clear();
     this.connectionStatus = 'disconnected';
     this.roomCode = '';
     this.lobby = null;
@@ -867,12 +886,7 @@ export class MultiplayerRoomManager {
 
   // --- Guest-side message handlers ---
 
-  private handleLobbySync(data: LobbySyncPayload, _peerId: string): void {
-    if (this.helloRetryTimer !== null) {
-      clearInterval(this.helloRetryTimer);
-      this.helloRetryTimer = null;
-    }
-
+  private handleLobbySync(data: LobbySyncPayload, peerId: string): void {
     if (this.lobby && data.lobby.epoch < this.lobby.epoch) {
       return;
     }
@@ -885,10 +899,44 @@ export class MultiplayerRoomManager {
       return;
     }
 
-    this.lobby = data.lobby;
+    // Patch empty hostPeerId if host's async getSelf() hadn't finished when lobby was created
+    let incomingLobby = data.lobby;
+    if (!incomingLobby.hostPeerId && peerId) {
+      const patchedSeats = [...incomingLobby.seats] as [
+        SeatOccupant,
+        SeatOccupant,
+        SeatOccupant,
+        SeatOccupant,
+      ];
+      const hostOcc = patchedSeats[incomingLobby.hostSeat];
+      if (hostOcc && hostOcc.kind === 'human' && !hostOcc.peerId) {
+        patchedSeats[incomingLobby.hostSeat] = { ...hostOcc, peerId };
+      }
+      incomingLobby = {
+        ...incomingLobby,
+        hostPeerId: peerId,
+        seats: patchedSeats,
+      };
+    }
+
+    this.lobby = incomingLobby;
     this.lobbyVersion = data.version;
     this.connectionStatus = 'connected';
     this.error = null;
+
+    if (this.getMySeat() !== null) {
+      if (this.helloRetryTimer !== null) {
+        clearInterval(this.helloRetryTimer);
+        this.helloRetryTimer = null;
+      }
+    } else if (!this.isCurrentlyHost()) {
+      // Lobby arrived before host assigned us a seat — send hello straight to the host!
+      this.channels?.hello.send(
+        { playerId: this.playerId, name: this.playerName },
+        incomingLobby.hostPeerId,
+      );
+    }
+
     this.emitSnapshot();
   }
 

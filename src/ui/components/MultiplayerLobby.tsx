@@ -194,7 +194,8 @@ export function MultiplayerLobby({
             <div className="mp-connecting-banner" role="status">
               <span className="mp-pulse-dot" aria-hidden="true" />
               <span>
-                מתחבר לחדר <strong className="ltr-num mono-num">{snapshot.roomCode}</strong>...
+                מתחבר לחדר <strong className="ltr-num mono-num">{snapshot.roomCode}</strong>... (מחוברים ב-P2P:{' '}
+                <strong className="ltr-num mono-num">{snapshot.connectedPeerCount}</strong>)
               </span>
             </div>
           )}
@@ -241,6 +242,13 @@ export function MultiplayerLobby({
             </span>
             <span className="balatro-chip balatro-chip--emerald mp-mini-chip">
               👥 <span className="ltr-num mono-num">{humanCount}/4</span>
+            </span>
+            <span
+              className={`balatro-chip ${snapshot.connectedPeerCount > 0 ? 'balatro-chip--emerald' : 'balatro-chip--gold'} mp-mini-chip`}
+              data-testid="mp-peer-count"
+              title="מספר חיבורי WebRTC P2P פעילים"
+            >
+              P2P: <span className="ltr-num mono-num">{snapshot.connectedPeerCount}</span>
             </span>
             {botCount > 0 && (
               <span className="balatro-chip balatro-chip--purple mp-mini-chip">

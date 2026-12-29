@@ -380,4 +380,144 @@ describe('MultiplayerRoomManager (P2P Option 1B)', () => {
     expect(p1.getSnapshot().view!.roundNumber).toBe(2);
     expect(p1.getSnapshot().view!.scores).toEqual(savedScores);
   }, 15000);
+
+  it('recovers from real-world WebRTC join race: async host getSelf, dropped initial hello, and early lobby sync', async () => {
+    // Custom delayed adapter reproducing the exact Trystero browser race:
+    // 1. Host's `onReady` resolves asynchronously (so initial `hostPeerId === ''`).
+    // 2. Guest's initial `hello` is dropped (no peer connected yet).
+    // 3. Host's `onPeerJoin` delivers `lobby` to Guest BEFORE Guest's `onPeerJoin` fires.
+    type Listener<T> = (data: T, peerId: string) => void;
+    interface DelayedPeer {
+      id: string;
+      readyCb: ((id: string) => void) | null;
+      joinCb: ((id: string) => void) | null;
+      leaveCb: ((id: string) => void) | null;
+      channels: Map<string, Listener<unknown>>;
+    }
+    const peers = new Map<string, DelayedPeer>();
+    let allowGuestHello = false;
+
+    const makeAdapter = (id: string, delayReady: boolean) => {
+      let resolvedId = delayReady ? '' : id;
+      const entry: DelayedPeer = {
+        id,
+        readyCb: null,
+        joinCb: null,
+        leaveCb: null,
+        channels: new Map(),
+      };
+      peers.set(id, entry);
+
+      return {
+        adapter: {
+          get selfId() {
+            return resolvedId;
+          },
+          onReady(cb: (peerId: string) => void) {
+            if (resolvedId) cb(resolvedId);
+            else entry.readyCb = cb;
+          },
+          onPeerJoin(cb: (peerId: string) => void) {
+            entry.joinCb = cb;
+          },
+          onPeerLeave(cb: (peerId: string) => void) {
+            entry.leaveCb = cb;
+          },
+          makeChannel<T>(name: string) {
+            return {
+              send(data: T, targetPeerId?: string) {
+                if (id === 'guest-1' && name === 'hello' && !allowGuestHello) {
+                  // Dropped before WebRTC handshake finishes!
+                  return;
+                }
+                const payload = structuredClone(data);
+                const targets =
+                  targetPeerId !== undefined
+                    ? [peers.get(targetPeerId)].filter((p): p is DelayedPeer => Boolean(p))
+                    : Array.from(peers.values()).filter((p) => p.id !== id);
+                queueMicrotask(() => {
+                  for (const t of targets) {
+                    t.channels.get(name)?.(payload, id);
+                  }
+                });
+              },
+              onReceive(cb: Listener<T>) {
+                entry.channels.set(name, cb as Listener<unknown>);
+              },
+            };
+          },
+          leave() {
+            peers.delete(id);
+          },
+        },
+        resolveReady() {
+          resolvedId = id;
+          entry.readyCb?.(id);
+        },
+        triggerJoin(otherId: string) {
+          entry.joinCb?.(otherId);
+        },
+      };
+    };
+
+    const hostTransport = makeAdapter('host-1', true);
+    const guestTransport = makeAdapter('guest-1', true);
+
+    let hostSnap: MultiplayerRoomSnapshot | null = null;
+    let guestSnap: MultiplayerRoomSnapshot | null = null;
+
+    const host = new MultiplayerRoomManager({
+      adapterFactory: () => hostTransport.adapter,
+      playerId: 'h-id',
+      playerName: 'Host',
+      botDelayMs: 5,
+      trickPauseMs: 0,
+      seedProvider: () => 777,
+      onSnapshot: (s) => {
+        hostSnap = s;
+      },
+    });
+    const guest = new MultiplayerRoomManager({
+      adapterFactory: () => guestTransport.adapter,
+      playerId: 'g-id',
+      playerName: 'Guest',
+      botDelayMs: 5,
+      trickPauseMs: 0,
+      onSnapshot: (s) => {
+        guestSnap = s;
+      },
+    });
+
+    host.createRoom('RACE1');
+    // Host peerId is still empty until async getSelf resolves!
+    expect(hostSnap!.lobby!.hostPeerId).toBe('');
+
+    guest.joinRoom('RACE1');
+    await flushMicrotasks(10);
+    expect(guestSnap!.lobby).toBeNull();
+
+    // Now transport connects; host resolves selfId, host sees guest BEFORE guest's onPeerJoin
+    allowGuestHello = true;
+    hostTransport.resolveReady();
+    guestTransport.resolveReady();
+    await flushMicrotasks(5);
+    hostTransport.triggerJoin('guest-1');
+    await flushMicrotasks(25);
+
+    // Guest must have received lobby, patched/kept hostPeerId, sent hello, and been seated!
+    expect(guestSnap!.lobby?.hostPeerId).toBe('host-1');
+    expect(guestSnap!.mySeat).toBe(1);
+    expect(hostSnap!.lobby!.seats.filter((s) => s.kind === 'human')).toHaveLength(2);
+    expect(hostSnap!.connectedPeerCount).toBe(1);
+
+    // Starting the game sends individualized PlayerViews to both
+    host.startGame();
+    await flushMicrotasks(20);
+    expect(hostSnap!.view?.mySeat).toBe(0);
+    expect(guestSnap!.view?.mySeat).toBe(1);
+    expect(guestSnap!.view?.myHand).toHaveLength(13);
+
+    host.leave();
+    guest.leave();
+  });
 });

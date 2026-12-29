@@ -40,6 +40,7 @@ export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected';
 
 export interface MultiplayerRoomSnapshot {
   readonly connectionStatus: ConnectionStatus;
+  readonly connectedPeerCount: number;
   readonly roomCode: string;
   readonly myPeerId: string;
   readonly myPlayerId: string;
