@@ -45,6 +45,7 @@ export function pickSmartRolloutCard(
   won?: ArrayLike<number>,
   curWinSeat: number = -1,
   exitCardAware: boolean = false,
+  smartRolloutV30: boolean = false,
 ): { s: number; r: number } {
   const base = seat * 4;
   const seeking = mode === 'SEEKING' || mode === 'SALVAGE_SEEKING';
@@ -108,6 +109,11 @@ export function pickSmartRolloutCard(
     const oppSuits = [oppMasks0, oppMasks1, oppMasks2, oppMasks3];
 
     if (seeking) {
+      const myNeeded =
+        bids !== undefined && won !== undefined
+          ? bids[seat] - won[seat]
+          : 2;
+
       // 1. Declarer/strong trump draw if holding >= 2 trumps and opponents still have trumps
       if (
         trumpIdx >= 0 &&
@@ -118,16 +124,14 @@ export function pickSmartRolloutCard(
         const tm = hands[base + trumpIdx];
         const tHi = highestRankIdxFromMask(tm);
         const oppTHi = highestRankIdxFromMask(oppSuits[trumpIdx]);
-        if (tHi > oppTHi || popcount13(tm) >= 4) {
+        // v30: refrain from drawing trumps into opponent master trump when needing only 1 trick
+        const v30Block = smartRolloutV30 && myNeeded === 1 && tHi < oppTHi;
+        if (!v30Block && (tHi > oppTHi || popcount13(tm) >= 4)) {
           return { s: trumpIdx, r: tHi };
         }
       }
 
       // 2. Cash any boss card (strictly above all opponents in suit)
-      const myNeeded =
-        bids !== undefined && won !== undefined
-          ? bids[seat] - won[seat]
-          : 2;
       const holdNonTrumpBossForExit =
         exitCardAware &&
         myNeeded === 1 &&
@@ -136,7 +140,7 @@ export function pickSmartRolloutCard(
         oppSuits[trumpIdx] !== 0;
       let bestBossS = -1;
       let bestBossR = -1;
-      let bestBossScore = -1;
+      let bestBossScore = -Infinity;
       for (let s = 0; s < 4; s++) {
         const m = hands[base + s];
         if (m === 0) continue;
@@ -145,7 +149,17 @@ export function pickSmartRolloutCard(
         const hi = highestRankIdxFromMask(m);
         const oppHi = highestRankIdxFromMask(oppSuits[s]);
         if (hi > oppHi && oppSuits[s] !== 0) {
-          const sc = (s === trumpIdx ? 2 : 0) + (oppHi >= 0 ? 1 : 0) + hi * 0.1;
+          let sc = (s === trumpIdx ? 2 : 0) + (oppHi >= 0 ? 1 : 0) + hi * 0.1;
+          // v30: penalize cashing a non-trump boss if an opponent is void in s and holds trump
+          if (smartRolloutV30 && trumpIdx >= 0 && s !== trumpIdx) {
+            for (let opp = 0; opp < 4; opp++) {
+              if (opp === seat) continue;
+              if (hands[opp * 4 + s] === 0 && hands[opp * 4 + trumpIdx] !== 0) {
+                sc -= 3.5;
+                break;
+              }
+            }
+          }
           if (sc > bestBossScore) {
             bestBossScore = sc;
             bestBossS = s;
@@ -298,14 +312,25 @@ export function pickSmartRolloutCard(
         }
         // In 2nd/3rd seat, check if even our lowest beats all remaining seats in leadSuitIdx
         const lo = lowestRankIdxFromMask(followMask);
-        let canBeOvertaken = false;
+        let maxRemRank = -1;
         const leadSeat = (seat - trickPos + 4) & 3;
         for (let pos = trickPos + 1; pos < 4; pos++) {
           const remSeat = (leadSeat + pos) & 3;
           const remMask = hands[remSeat * 4 + leadSuitIdx];
-          if (remMask !== 0 && highestRankIdxFromMask(remMask) > lo) {
-            canBeOvertaken = true;
-            break;
+          if (remMask !== 0) {
+            const rh = highestRankIdxFromMask(remMask);
+            if (rh > maxRemRank) maxRemRank = rh;
+          }
+        }
+        const canBeOvertaken = maxRemRank > lo;
+        if (smartRolloutV30 && canBeOvertaken && !curWinIsLiveZero) {
+          // v30: Unblock by shedding the HIGHEST card still strictly below maxRemRank
+          const underRemMask = followMask & ((1 << maxRemRank) - 1);
+          if (underRemMask !== 0) {
+            return {
+              s: leadSuitIdx,
+              r: highestRankIdxFromMask(underRemMask),
+            };
           }
         }
         return {
@@ -341,15 +366,26 @@ export function pickSmartRolloutCard(
         }
       }
     }
-    // Discard lowest non-trump card
+    // Discard lowest non-trump card (v30: preserve guarded K / guarded Q when honor-free loser exists)
     let bestSuit = -1;
     let bestRank = 99;
+    let bestDiscardCost = Infinity;
     for (let s = 0; s < 4; s++) {
       if (s === trumpIdx) continue;
       const m = hands[base + s];
       if (m === 0) continue;
       const lr = lowestRankIdxFromMask(m);
-      if (lr < bestRank) {
+      let cost = lr;
+      if (smartRolloutV30) {
+        const len = popcount13(m);
+        const hasA = (m & (1 << 12)) !== 0;
+        const hasK = (m & (1 << 11)) !== 0;
+        const hasQ = (m & (1 << 10)) !== 0;
+        if (len === 2 && hasK && !hasA) cost += 15;
+        else if (len === 3 && hasQ && !hasA && !hasK) cost += 10;
+      }
+      if (cost < bestDiscardCost) {
+        bestDiscardCost = cost;
         bestRank = lr;
         bestSuit = s;
       }
@@ -415,6 +451,7 @@ export function rolloutTricksWon(
   declarer: number | null,
   disruptionAware: boolean = false,
   exitCardAware: boolean = false,
+  smartRolloutV30: boolean = false,
 ): [number, number, number, number] {
   const hands = new Int32Array(sourceHands);
   const won: [number, number, number, number] = [
@@ -453,6 +490,7 @@ export function rolloutTricksWon(
         won,
         winSeat,
         exitCardAware,
+        smartRolloutV30,
       );
       hands[seat * 4 + move.s] ^= 1 << move.r;
       if (
@@ -494,6 +532,7 @@ export function rolloutTricksWon(
         won,
         curWinSeat,
         exitCardAware,
+        smartRolloutV30,
       );
       hands[seat * 4 + move.s] ^= 1 << move.r;
       if (pos === 0) {
@@ -545,6 +584,7 @@ export function rolloutToEnd(
   gameMode: GameMode,
   disruptionAware: boolean = false,
   exitCardAware: boolean = false,
+  smartRolloutV30: boolean = false,
 ): [number, number, number, number] {
   const won = rolloutTricksWon(
     sourceHands,
@@ -561,6 +601,7 @@ export function rolloutToEnd(
     declarer,
     disruptionAware,
     exitCardAware,
+    smartRolloutV30,
   );
 
   return [

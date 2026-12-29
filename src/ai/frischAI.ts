@@ -1,7 +1,17 @@
-import { SUIT_RANK, type Card, type PlayerView } from '../engine';
+import {
+  SUITS,
+  SUIT_RANK,
+  calculatePlayerScore,
+  type Card,
+  type PlayerView,
+  type Trump,
+} from '../engine';
 import { BASELINE_AI_CONFIG, type AiConfig } from './config';
 import { popcount13 } from './knowledge';
-import { computeZeroDanger } from './trickEstimator';
+import {
+  computeZeroDanger,
+  estimateTrickDistributionFromMasks,
+} from './trickEstimator';
 
 function hasRank(mask: number, rank: number): boolean {
   return (mask & (1 << (rank - 2))) !== 0;
@@ -235,6 +245,365 @@ export function chooseFrischPass(
     cardSuit[i] = s;
     cardBit[i] = b;
     fullMasks[s] |= b;
+  }
+
+  const ALL_TRUMPS: readonly Trump[] = [...SUITS, 'NT'];
+
+  interface FrischPacket {
+    readonly weight: number;
+    readonly masks: readonly [number, number, number, number];
+  }
+
+  /** Build 4 deterministic distinct-suit representative 3-card incoming packets from unseen deck cards. */
+  const buildRepresentativePackets = (
+    myFullMasks: readonly [number, number, number, number],
+  ): FrischPacket[] => {
+    const unseen: { s: number; r: number }[] = [];
+    for (let r = 0; r < 13; r++) {
+      const bit = 1 << r;
+      for (let s = 0; s < 4; s++) {
+        if ((myFullMasks[s] & bit) === 0) {
+          unseen.push({ s, r });
+        }
+      }
+    }
+    const len = unseen.length;
+    if (len < 3) {
+      return [{ weight: 1.0, masks: [0, 0, 0, 0] }];
+    }
+    const makeDistinctPacket = (
+      weight: number,
+      f0: number,
+      f1: number,
+      f2: number,
+    ): FrischPacket => {
+      const m: [number, number, number, number] = [0, 0, 0, 0];
+      let usedSuitsMask = 0;
+      const usedIdx = new Set<number>();
+      const fracs = [f0, f1, f2];
+      for (let fi = 0; fi < 3; fi++) {
+        const base = Math.max(0, Math.min(len - 1, Math.floor(len * fracs[fi])));
+        let chosen = -1;
+        for (let d = 0; d < len; d++) {
+          const hi = base + d;
+          if (hi < len && !usedIdx.has(hi) && (usedSuitsMask & (1 << unseen[hi].s)) === 0) {
+            chosen = hi;
+            break;
+          }
+          const lo = base - d;
+          if (lo >= 0 && !usedIdx.has(lo) && (usedSuitsMask & (1 << unseen[lo].s)) === 0) {
+            chosen = lo;
+            break;
+          }
+        }
+        if (chosen < 0) {
+          for (let d = 0; d < len; d++) {
+            const hi = base + d;
+            if (hi < len && !usedIdx.has(hi)) {
+              chosen = hi;
+              break;
+            }
+            const lo = base - d;
+            if (lo >= 0 && !usedIdx.has(lo)) {
+              chosen = lo;
+              break;
+            }
+          }
+        }
+        if (chosen >= 0) {
+          usedIdx.add(chosen);
+          usedSuitsMask |= 1 << unseen[chosen].s;
+          m[unseen[chosen].s] |= 1 << unseen[chosen].r;
+        }
+      }
+      return { weight, masks: m };
+    };
+    return [
+      // Low/mid trash (opponent keeping strength)
+      makeDistinctPacket(0.40, 0.08, 0.22, 0.38),
+      // Mid cards
+      makeDistinctPacket(0.30, 0.26, 0.48, 0.66),
+      // Mixed (1 honor + 2 low/mid)
+      makeDistinctPacket(0.20, 0.16, 0.45, 0.84),
+      // High honors (opponent shedding for 0-bid)
+      makeDistinctPacket(0.10, 0.52, 0.86, 0.96),
+    ];
+  };
+
+  const bestPositiveBidEv = (
+    probs: readonly number[],
+    minB: number,
+    maxB: number,
+  ): { bestEv: number; bestBid: number } => {
+    let bestEv = -Infinity;
+    let bestBid = minB;
+    for (let b = minB; b <= maxB; b++) {
+      const makeScore = b * b + 10;
+      let ev = 0;
+      for (let k = 0; k <= 13; k++) {
+        const pk = probs[k];
+        if (pk > 0) {
+          ev += pk * (k === b ? makeScore : -10 * Math.abs(k - b));
+        }
+      }
+      if (ev > bestEv) {
+        bestEv = ev;
+        bestBid = b;
+      }
+    }
+    return { bestEv, bestBid };
+  };
+
+  const zeroBidEv = (pZero: number, probs: readonly number[]): number => {
+    let failTail = 0;
+    for (let k = 1; k <= 13; k++) failTail += probs[k];
+    let failDown = 0;
+    let failUp = 0;
+    if (failTail > 1e-12) {
+      const inv = 1.0 / failTail;
+      for (let k = 1; k <= 13; k++) {
+        const w = probs[k] * inv;
+        failDown += w * calculatePlayerScore(0, k, 'down');
+        failUp += w * calculatePlayerScore(0, k, 'up');
+      }
+    } else {
+      failDown = calculatePlayerScore(0, 1, 'down');
+      failUp = calculatePlayerScore(0, 1, 'up');
+    }
+    const evDown = pZero * calculatePlayerScore(0, 0, 'down') + (1 - pZero) * failDown;
+    const evUp = pZero * calculatePlayerScore(0, 0, 'up') + (1 - pZero) * failUp;
+    // Conditioned on bidding 0, rounds skew strongly toward Down
+    return 0.72 * evDown + 0.28 * evUp;
+  };
+
+  const evaluateFrischV31 = (
+    fullMasks: readonly [number, number, number, number],
+    hand: readonly Card[],
+    cardSuit: Int32Array,
+    cardBit: Int32Array,
+    nextMinBid: number,
+    leadingLate: boolean,
+    config: AiConfig,
+  ): readonly [Card, Card, Card] => {
+    const n = hand.length;
+    const remMasks: [number, number, number, number] = [0, 0, 0, 0];
+    const allSubsets: {
+      i: number;
+      j: number;
+      k: number;
+      off: number;
+      zero: number;
+    }[] = [];
+
+    // Stage 1: score all C(n, 3) subsets quickly to prune to top 24 offense + top 16 zero
+    for (let i = 0; i < n - 2; i++) {
+      const si = cardSuit[i];
+      const bi = cardBit[i];
+      for (let j = i + 1; j < n - 1; j++) {
+        const sj = cardSuit[j];
+        const bj = cardBit[j];
+        for (let k = j + 1; k < n; k++) {
+          const sk = cardSuit[k];
+          const bk = cardBit[k];
+          remMasks[0] = fullMasks[0];
+          remMasks[1] = fullMasks[1];
+          remMasks[2] = fullMasks[2];
+          remMasks[3] = fullMasks[3];
+          remMasks[si] ^= bi;
+          remMasks[sj] ^= bj;
+          remMasks[sk] ^= bk;
+
+          allSubsets.push({
+            i,
+            j,
+            k,
+            off: scoreOffense(remMasks, hand[i], hand[j], hand[k], nextMinBid, true, leadingLate),
+            zero: scoreZero(remMasks, hand[i], hand[j], hand[k], true, nextMinBid, leadingLate),
+          });
+        }
+      }
+    }
+
+    const byOff = [...allSubsets].sort((a, b) => {
+      if (Math.abs(b.off - a.off) > 1e-12) return b.off - a.off;
+      if (a.i !== b.i) return a.i - b.i;
+      if (a.j !== b.j) return a.j - b.j;
+      return a.k - b.k;
+    });
+    const byZero = [...allSubsets].sort((a, b) => {
+      if (Math.abs(b.zero - a.zero) > 1e-12) return b.zero - a.zero;
+      if (a.i !== b.i) return a.i - b.i;
+      if (a.j !== b.j) return a.j - b.j;
+      return a.k - b.k;
+    });
+
+    const chosenKeys = new Set<number>();
+    const candidates: { i: number; j: number; k: number }[] = [];
+    const addCandidate = (sub: { i: number; j: number; k: number }) => {
+      const key = (sub.i << 10) | (sub.j << 5) | sub.k;
+      if (!chosenKeys.has(key)) {
+        chosenKeys.add(key);
+        candidates.push({ i: sub.i, j: sub.j, k: sub.k });
+      }
+    };
+    for (let t = 0; t < Math.min(24, byOff.length); t++) addCandidate(byOff[t]);
+    for (let t = 0; t < Math.min(16, byZero.length); t++) addCandidate(byZero[t]);
+
+    // Sort candidates canonically by ascending (i, j, k) for stable tie-breaking
+    candidates.sort((a, b) => {
+      if (a.i !== b.i) return a.i - b.i;
+      if (a.j !== b.j) return a.j - b.j;
+      return a.k - b.k;
+    });
+
+    const packets = buildRepresentativePackets(fullMasks);
+    const compMasks: [number, number, number, number] = [0, 0, 0, 0];
+    const openCtx = {
+      isDeclarer: true,
+      declarerBid: null,
+      predictedMode: 'unknown' as const,
+      otherBidSum: 0,
+      unbidOthers: 3,
+      frischCount: view.frischCount + 1,
+    };
+    const defCtx = {
+      isDeclarer: false,
+      declarerBid: nextMinBid,
+      predictedMode: 'down' as const,
+      otherBidSum: nextMinBid,
+      unbidOthers: 2,
+      frischCount: view.frischCount + 1,
+    };
+
+    let bestTotalEv = -Infinity;
+    let bestCand = candidates[0];
+
+    for (let ci = 0; ci < candidates.length; ci++) {
+      const cand = candidates[ci];
+      remMasks[0] = fullMasks[0];
+      remMasks[1] = fullMasks[1];
+      remMasks[2] = fullMasks[2];
+      remMasks[3] = fullMasks[3];
+      remMasks[cardSuit[cand.i]] ^= cardBit[cand.i];
+      remMasks[cardSuit[cand.j]] ^= cardBit[cand.j];
+      remMasks[cardSuit[cand.k]] ^= cardBit[cand.k];
+
+      let expectedEv = 0;
+      let zeroShare = 0;
+
+      for (let pi = 0; pi < packets.length; pi++) {
+        const pkt = packets[pi];
+        compMasks[0] = remMasks[0] | pkt.masks[0];
+        compMasks[1] = remMasks[1] | pkt.masks[1];
+        compMasks[2] = remMasks[2] | pkt.masks[2];
+        compMasks[3] = remMasks[3] | pkt.masks[3];
+
+        // (a) Best opening / declaring contract across 4 suits + NT
+        let bestOpenEv = -Infinity;
+        let bestOpenBid = nextMinBid;
+        for (let ti = 0; ti < ALL_TRUMPS.length; ti++) {
+          const dist = estimateTrickDistributionFromMasks(
+            compMasks,
+            13,
+            ALL_TRUMPS[ti],
+            openCtx,
+            config,
+          );
+          const { bestEv, bestBid } = bestPositiveBidEv(dist.probs, nextMinBid, 13);
+          if (bestEv > bestOpenEv) {
+            bestOpenEv = bestEv;
+            bestOpenBid = bestBid;
+          }
+        }
+        if (leadingLate && bestOpenBid >= 7) {
+          bestOpenEv -= 2.5 * (bestOpenBid - 6);
+        }
+
+        // (b) Defending: per-suit max(pos, zero) weighted by unseen suit length
+        let defEvSum = 0;
+        let wSum = 0;
+        let pktZeroFrac = 0;
+        for (let si = 0; si < 4; si++) {
+          const sw = Math.max(1, 13 - popcount13(compMasks[si]) - 5);
+          const dist = estimateTrickDistributionFromMasks(
+            compMasks,
+            13,
+            SUITS[si],
+            defCtx,
+            config,
+          );
+          const posEvS = bestPositiveBidEv(dist.probs, 1, 8).bestEv;
+          let zEvS = zeroBidEv(dist.pZero, dist.probs);
+          if (leadingLate && dist.pZero < 0.72) {
+            zEvS -= 3.5;
+          }
+          defEvSum += sw * (posEvS > zEvS ? posEvS : zEvS);
+          wSum += sw;
+          if (zEvS > posEvS) {
+            pktZeroFrac += sw;
+          }
+        }
+        const bestDefEv = defEvSum / wSum;
+        const pktZeroShare = pktZeroFrac / wSum;
+
+        // Blend opener and defender since winning the opening auction isn't guaranteed
+        const roleEv =
+          bestOpenEv > bestDefEv
+            ? 0.85 * bestOpenEv + 0.15 * bestDefEv
+            : bestDefEv;
+
+        expectedEv += pkt.weight * roleEv;
+        zeroShare += pkt.weight * (bestOpenEv > bestDefEv ? 0 : pktZeroShare);
+      }
+
+      // Left-opponent pass adjustment scaled to Israeli Whist point units
+      const discards = [hand[cand.i], hand[cand.j], hand[cand.k]];
+      const suitCounts = [0, 0, 0, 0];
+      let highGift = 0;
+      let highDumpBonus = 0;
+      for (let d = 0; d < 3; d++) {
+        const c = discards[d];
+        suitCounts[SUIT_RANK[c.suit]]++;
+        if (c.rank === 14) {
+          highGift += 2.8;
+          highDumpBonus += 1.2;
+        } else if (c.rank === 13) {
+          highGift += 1.6;
+          highDumpBonus += 0.7;
+        } else if (c.rank === 12) {
+          highGift += 0.6;
+          highDumpBonus += 0.3;
+        }
+      }
+      for (let s = 0; s < 4; s++) {
+        if (suitCounts[s] >= 2) highGift += 1.0;
+      }
+
+      const passAdj =
+        zeroShare >= 0.40
+          ? highDumpBonus
+          : zeroShare * highDumpBonus - (1 - zeroShare) * highGift;
+      const totalEv = expectedEv + passAdj;
+
+      if (totalEv > bestTotalEv + 1e-12) {
+        bestTotalEv = totalEv;
+        bestCand = cand;
+      }
+    }
+
+    return [hand[bestCand.i], hand[bestCand.j], hand[bestCand.k]];
+  };
+
+  if (config.evModelFrischV31) {
+    return evaluateFrischV31(
+      fullMasks,
+      hand,
+      cardSuit,
+      cardBit,
+      nextMinBid,
+      leadingLate,
+      config,
+    );
   }
 
   let bestScore = -Infinity;

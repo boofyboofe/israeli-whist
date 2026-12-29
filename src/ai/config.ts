@@ -57,6 +57,18 @@ export interface AiConfig {
   readonly deterministicWorldSampling: boolean;
   /** v26: Deterministic-seeded Pairwise-Swap & 3-Cycle Gibbs MCMC sampling from exact joint posterior. */
   readonly gibbsMcmcWorldSampling: boolean;
+  /** v27: Data-trained table-conditioned multivariate Ridge/Logistic bidding model fitted on 600 v26-64w rounds. */
+  readonly tableConditionedBiddingV27: boolean;
+  /** v28: Zero-allocation depth-limited Iterative Deepening MaxN with canonical Zobrist TT and PV best-move ordering. */
+  readonly fastIterativeMaxN: boolean;
+  /** v28b: Zero-allocation full-depth exact MaxN with canonical Zobrist TT (+35% node budget in 5-7 trick endgames, no shallow ID). */
+  readonly fastCanonicalMaxN: boolean;
+  /** v29: Enhanced Gibbs MCMC posterior (declarer/0-bid original trump-length potential, v24 lead + avoid-slough inferences, QMC 8-chain init). */
+  readonly enhancedGibbsPosterior: boolean;
+  /** v30: Risk-sensitive weighted CVaR world aggregation + upgraded smart rollout policy (AVOIDING unblocking, ruff-aware boss cashing, guard-preserving discards). */
+  readonly cvarAndSmartRolloutV30: boolean;
+  /** v31: Two-stage EV-based Frisch passing over 4 representative unseen 3-card packets using trickEstimator. */
+  readonly evModelFrischV31: boolean;
   /** Optional custom depth override: max canonical worlds generated/used. */
   readonly worldCountOverride?: number;
   /** Optional custom depth override: remaining tricks threshold to enter exact MaxN solver. */
@@ -94,15 +106,22 @@ export const BASELINE_AI_CONFIG: AiConfig = {
   smartBeliefModel: false,
   deterministicWorldSampling: false,
   gibbsMcmcWorldSampling: false,
+  tableConditionedBiddingV27: false,
+  fastIterativeMaxN: false,
+  fastCanonicalMaxN: false,
+  enhancedGibbsPosterior: false,
+  cvarAndSmartRolloutV30: false,
+  evModelFrischV31: false,
 };
 
 /**
  * Active default AI configuration used by the game UI (`grandmaster` preset).
- * Empirically crowned champion `v26-gibbs-mcmc-64w` (v20-v23-combo + multi-chain Gibbs MCMC @ 64W):
- * - Unseen 100g 2v2 vs v20-v23-combo (seed=450000): 54.0% (54/45/1), Δ=+1.01/rd (make 54.1% vs 50.1%)
- * - Direct 100g 2v2 vs v26-gibbs-mcmc-32w (seed=450000): 52.0% (52/47/1), Δ=+0.45/rd
- * - Direct 100g 2v2 vs v25-det-sampling-48w (seed=450000): 54.0% (54/45/1), Δ=+1.35/rd (make 55.7% vs 54.8%)
- * - Self-Play latency (100rd, single-core): p50=0.93ms, p95=123.78ms, max=303.49ms
+ * Empirically crowned champion `v31-ev-frisch` (v26-64w + v27 + v29 + v30 + v31):
+ * - Unseen 120g 2v2 vs v20-v23-combo (seed=650000): 72.5% (87/32/1), Δ=+6.76/rd (make 65.3% vs 52.1%)
+ * - Unseen 120g 2v2 vs v26-gibbs-mcmc-64w (seed=650000): 65.0% (78/40/2), Δ=+4.65/rd (make 66.2% vs 59.4%)
+ * - Unseen 120g 2v2 vs v27-table-bidding (seed=650000): 50.8% (61/59/0), Δ=+0.05/rd
+ * - Forced-Frisch 160rd vs v30-cvar-rollout (seed=800000): 55.0% (88/71/1), Δ=+6.16/rd
+ * - Self-Play latency (100rd, single-core): p50=2.59ms, p95=137.60ms, max=258.29ms
  */
 export const DEFAULT_AI_CONFIG: AiConfig = {
   ...BASELINE_AI_CONFIG,
@@ -118,6 +137,10 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
   dataCalibratedBidding: true,
   gibbsMcmcWorldSampling: true,
   worldCountOverride: 64,
+  tableConditionedBiddingV27: true,
+  enhancedGibbsPosterior: true,
+  cvarAndSmartRolloutV30: true,
+  evModelFrischV31: true,
 };
 
 export interface AiModel {

@@ -20,6 +20,7 @@ import {
   popcount13,
 } from './knowledge';
 import { pickSmartRolloutCard, rolloutToEnd } from './rolloutEngine';
+import { aggregateWorldUtilities, getCvarWeightForMode } from './riskAggregation';
 import { estimateTrickDistributionFromMasks } from './trickEstimator';
 import {
   getPlayerMode,
@@ -378,6 +379,12 @@ function chooseMidgameCard(
 
   if (config.pimcMidgameRollouts) {
     const exitCardAware = config.exitCardRolloutAndMatchUtility;
+    const cvarRolloutV30 = config.cvarAndSmartRolloutV30;
+    const cvarWeight = cvarRolloutV30 ? getCvarWeightForMode(myMode, myBid) : 0;
+    const worldWeights = cvarRolloutV30
+      ? Float64Array.from(worlds, (w) => w.weight)
+      : null;
+    const worldUtils = cvarRolloutV30 ? new Float64Array(worlds.length) : null;
     const allBids: [number, number, number, number] = [
       view.bids[0] ?? 0,
       view.bids[1] ?? 0,
@@ -435,6 +442,7 @@ function chooseMidgameCard(
             gameMode,
             disruptionAware,
             exitCardAware,
+            cvarRolloutV30,
           );
         } else {
           const nextWon: [number, number, number, number] = [
@@ -460,6 +468,7 @@ function chooseMidgameCard(
             gameMode,
             disruptionAware,
             exitCardAware,
+            cvarRolloutV30,
           );
         }
 
@@ -468,11 +477,23 @@ function chooseMidgameCard(
           (scores[0] + scores[1] + scores[2] + scores[3] - myScore) / 3;
         const leadScore =
           uWeights.leaderSeat !== null ? scores[uWeights.leaderSeat] : 0;
-        weightedUtil +=
-          world.weight *
-          (myScore -
-            uWeights.lambdaAvg * avgOpp -
-            uWeights.lambdaLead * leadScore);
+        const u =
+          myScore -
+          uWeights.lambdaAvg * avgOpp -
+          uWeights.lambdaLead * leadScore;
+        if (worldUtils !== null) {
+          worldUtils[wIdx] = u;
+        } else {
+          weightedUtil += world.weight * u;
+        }
+      }
+      if (worldUtils !== null && worldWeights !== null) {
+        weightedUtil = aggregateWorldUtilities(
+          worldUtils,
+          worldWeights,
+          worlds.length,
+          cvarWeight,
+        );
       }
 
       // Tiny deterministic tactical tie-breaker (±0.15 scale)
@@ -545,6 +566,12 @@ function chooseMidgameCard(
         let refWeightSum = 0;
         for (let i = 0; i < refWorlds.length; i++) refWeightSum += refWorlds[i].weight;
         const invRefW = refWeightSum > 0 ? 1.0 / refWeightSum : 1.0;
+        const refWeights = cvarRolloutV30
+          ? Float64Array.from(refWorlds, (w) => w.weight * invRefW)
+          : null;
+        const refUtils = cvarRolloutV30
+          ? new Float64Array(refWorlds.length)
+          : null;
 
         let bestRefCard = topCandidates[0].card;
         let bestRefScore = -Infinity;
@@ -606,6 +633,7 @@ function chooseMidgameCard(
                 wonAfterT1,
                 wSeat1,
                 exitCardAware,
+                cvarRolloutV30,
               );
               simHands[oppSeat * 4 + oppMove.s] ^= 1 << oppMove.r;
               if (
@@ -657,6 +685,7 @@ function chooseMidgameCard(
                 wonAfterT1,
                 wSeat2,
                 exitCardAware,
+                cvarRolloutV30,
               );
               simHands[oppSeat * 4 + oppMove.s] ^= 1 << oppMove.r;
               if (pos === 0) {
@@ -717,6 +746,7 @@ function chooseMidgameCard(
                   gameMode,
                   config.smartDisruptionRollout,
                   exitCardAware,
+                  cvarRolloutV30,
                 );
               } else {
                 const wonAfterT2: [number, number, number, number] = [
@@ -742,6 +772,7 @@ function chooseMidgameCard(
                   gameMode,
                   config.smartDisruptionRollout,
                   exitCardAware,
+                  cvarRolloutV30,
                 );
               }
 
@@ -753,7 +784,19 @@ function chooseMidgameCard(
             }
 
             if (bestWUtil === -Infinity) bestWUtil = stat.onePlyUtil;
-            twoPlyUtil += world.weight * invRefW * bestWUtil;
+            if (refUtils !== null) {
+              refUtils[wi] = bestWUtil;
+            } else {
+              twoPlyUtil += world.weight * invRefW * bestWUtil;
+            }
+          }
+          if (refUtils !== null && refWeights !== null) {
+            twoPlyUtil = aggregateWorldUtilities(
+              refUtils,
+              refWeights,
+              refWorlds.length,
+              cvarWeight,
+            );
           }
 
           const blended = 0.6 * twoPlyUtil + 0.4 * stat.onePlyUtil + stat.tieBreak;

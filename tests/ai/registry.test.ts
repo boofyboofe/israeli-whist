@@ -54,10 +54,17 @@ describe('AI Model Registry & Default Selection', () => {
     expect(ids).toContain('v25-det-sampling-64w');
     expect(ids).toContain('v26-gibbs-mcmc-48w');
     expect(ids).toContain('v26-gibbs-mcmc-64w');
+    expect(ids).toContain('v27-table-bidding');
+    expect(ids).toContain('v28-fast-id-maxn');
+    expect(ids).toContain('v28-fast-id-maxn-on-v26');
+    expect(ids).toContain('v28b-fast-canon-maxn');
+    expect(ids).toContain('v29-enhanced-gibbs');
+    expect(ids).toContain('v30-cvar-rollout');
+    expect(ids).toContain('v31-ev-frisch');
   });
 
-  it('defaults to the empirically winning v26-gibbs-mcmc-64w configuration', () => {
-    expect(DEFAULT_AI_MODEL_ID).toBe('v26-gibbs-mcmc-64w');
+  it('defaults to the empirically winning v31-ev-frisch configuration', () => {
+    expect(DEFAULT_AI_MODEL_ID).toBe('v31-ev-frisch');
     expect(DEFAULT_AI_CONFIG.deeperMidgameSearch).toBe(true);
     expect(DEFAULT_AI_CONFIG.multiWorldEndgame).toBe(true);
     expect(DEFAULT_AI_CONFIG.richPlayInferences).toBe(true);
@@ -70,7 +77,13 @@ describe('AI Model Registry & Default Selection', () => {
     expect(DEFAULT_AI_CONFIG.dataCalibratedBidding).toBe(true);
     expect(DEFAULT_AI_CONFIG.gibbsMcmcWorldSampling).toBe(true);
     expect(DEFAULT_AI_CONFIG.worldCountOverride).toBe(64);
+    expect(DEFAULT_AI_CONFIG.tableConditionedBiddingV27).toBe(true);
+    expect(DEFAULT_AI_CONFIG.enhancedGibbsPosterior).toBe(true);
+    expect(DEFAULT_AI_CONFIG.cvarAndSmartRolloutV30).toBe(true);
+    expect(DEFAULT_AI_CONFIG.evModelFrischV31).toBe(true);
     expect(DEFAULT_AI_CONFIG.deterministicWorldSampling).toBe(false);
+    expect(DEFAULT_AI_CONFIG.fastIterativeMaxN).toBe(false);
+    expect(DEFAULT_AI_CONFIG.fastCanonicalMaxN).toBe(false);
     expect(DEFAULT_AI_CONFIG.smartBeliefModel).toBe(false);
     expect(DEFAULT_AI_CONFIG.calibratedRolloutBidding).toBe(false);
     expect(DEFAULT_AI_CONFIG.bayesianWorldReweighting).toBe(false);

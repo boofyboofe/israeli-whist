@@ -42,6 +42,8 @@ export interface WorldSamplingContext {
   readonly desiredWorlds: number;
   /** Valid MAP assignment; must never be mutated in place. */
   readonly w1Hands: Int32Array;
+  /** v29: Enable enhanced Gibbs posterior (original trump-length potential + 8-chain QMC init). */
+  readonly enhancedPosterior?: boolean;
 }
 
 function fnvMix(hash: number, value: number): number {
@@ -138,6 +140,7 @@ interface PrecomputedSamplerData {
   readonly cardHonorVal: Float64Array;
   readonly baseHonorVal: Float64Array;
   readonly baseTrumpCnt: Int32Array;
+  readonly playedTrumpsByOpp: Int32Array;
   readonly seqOrder: Int32Array;
   readonly cardProb: Float64Array;
   readonly logCardProb: Float64Array;
@@ -217,6 +220,29 @@ function precomputeSamplerData(ctx: WorldSamplingContext): PrecomputedSamplerDat
     baseTrumpCnt[k] = tCnt;
   }
 
+  // Count trumps already played by each opponent (for v29 original trump-length potential)
+  const playedTrumpsByOpp = new Int32Array(3);
+  if (trumpSuitIdx >= 0) {
+    const trumpSuitName = view.currentTrump;
+    for (let t = 0; t < view.completedTricks.length; t++) {
+      const plays = view.completedTricks[t].plays;
+      for (let i = 0; i < plays.length; i++) {
+        const p = plays[i];
+        if (p.card.suit !== trumpSuitName) continue;
+        if (p.seat === opps[0]) playedTrumpsByOpp[0]++;
+        else if (p.seat === opps[1]) playedTrumpsByOpp[1]++;
+        else if (p.seat === opps[2]) playedTrumpsByOpp[2]++;
+      }
+    }
+    for (let i = 0; i < view.currentTrick.length; i++) {
+      const p = view.currentTrick[i];
+      if (p.card.suit !== trumpSuitName) continue;
+      if (p.seat === opps[0]) playedTrumpsByOpp[0]++;
+      else if (p.seat === opps[1]) playedTrumpsByOpp[1]++;
+      else if (p.seat === opps[2]) playedTrumpsByOpp[2]++;
+    }
+  }
+
   // Forced cards (bitCounts === 1) first, then highest strategic priority
   const orderArr: number[] = new Array(n);
   for (let i = 0; i < n; i++) orderArr[i] = i;
@@ -265,6 +291,7 @@ function precomputeSamplerData(ctx: WorldSamplingContext): PrecomputedSamplerDat
     cardHonorVal,
     baseHonorVal,
     baseTrumpCnt,
+    playedTrumpsByOpp,
     seqOrder,
     cardProb,
     logCardProb,
@@ -279,6 +306,8 @@ function oppJointPotential(
   trumpCnt: number,
   view: PlayerView,
   trumpSuitIdx: number,
+  playedTrumps: number = 0,
+  enhancedPosterior: boolean = false,
 ): number {
   if (view.phase !== 'trick_play') return 0;
   const bid = view.bids[oppSeat];
@@ -286,14 +315,29 @@ function oppJointPotential(
   const won = view.tricksWon[oppSeat];
   const estExtra =
     honorSum + (trumpSuitIdx >= 0 && trumpCnt >= 2 ? (trumpCnt - 1) * 0.38 : 0);
+  let pot = 0;
   if (bid === 0 && won === 0) {
-    return estExtra > 0.55 ? -0.45 * Math.min(3.5, estExtra - 0.55) : 0;
-  }
-  if (bid > 0) {
+    pot = estExtra > 0.55 ? -0.45 * Math.min(3.5, estExtra - 0.55) : 0;
+  } else if (bid > 0) {
     const diff = Math.abs(won + estExtra - bid);
-    return diff > 1.25 ? -0.22 * Math.min(4.5, diff - 1.25) : 0;
+    pot = diff > 1.25 ? -0.22 * Math.min(4.5, diff - 1.25) : 0;
   }
-  return 0;
+
+  // v29: Soft original trump-length potentials for declarer and live 0-bidders
+  if (enhancedPosterior && trumpSuitIdx >= 0) {
+    const origTrumps = playedTrumps + trumpCnt;
+    if (oppSeat === view.declarer && bid >= 5) {
+      const expectedOrig = Math.min(7.0, 2.5 + 0.5 * bid);
+      const shortfall = expectedOrig - 1.2 - origTrumps;
+      if (shortfall > 0) {
+        pot -= 0.35 * Math.min(3.5, shortfall);
+      }
+    } else if (bid === 0 && won === 0 && origTrumps >= 4) {
+      pot -= 0.3 * Math.min(3, origTrumps - 3);
+    }
+  }
+
+  return pot;
 }
 
 function handsEqual(a: Int32Array, b: Int32Array): boolean {
@@ -651,7 +695,9 @@ export function sampleGibbsMcmcWorlds(
     cardHonorVal,
     baseHonorVal,
     baseTrumpCnt,
+    playedTrumpsByOpp,
   } = prep;
+  const enhanced = Boolean(ctx.enhancedPosterior);
   const rng = makeRng(hashViewSeed(view, knowledge, 0x9b3e74f5));
 
   // Unassigned-order logP matrix: logP[i * 3 + k]
@@ -676,7 +722,19 @@ export function sampleGibbsMcmcWorlds(
   }
   const allThreeActive = baseCap[0] > 0 && baseCap[1] > 0 && baseCap[2] > 0;
 
-  const numChains = desiredWorlds >= 8 ? 4 : desiredWorlds >= 4 ? 2 : 1;
+  const numChains = enhanced
+    ? desiredWorlds >= 16
+      ? 8
+      : desiredWorlds >= 8
+        ? 4
+        : desiredWorlds >= 4
+          ? 2
+          : 1
+    : desiredWorlds >= 8
+      ? 4
+      : desiredWorlds >= 4
+        ? 2
+        : 1;
   const samplesPerChain = new Int32Array(numChains);
   const basePer = Math.floor(desiredWorlds / numChains);
   const rem = desiredWorlds % numChains;
@@ -687,8 +745,15 @@ export function sampleGibbsMcmcWorlds(
     if (sc > maxSamples) maxSamples = sc;
   }
 
-  const burnIn = Math.max(24, 4 * n);
-  const thin = Math.max(16, 2 * n);
+  const burnIn = enhanced ? Math.max(20, 3 * n) : Math.max(24, 4 * n);
+  const thin = enhanced
+    ? Math.max(14, Math.round(1.75 * n))
+    : Math.max(16, 2 * n);
+
+  const qmcShift = enhanced ? new Float64Array(Math.max(1, n)) : null;
+  if (qmcShift !== null) {
+    for (let d = 0; d < qmcShift.length; d++) qmcShift[d] = rng();
+  }
 
   const tmpCap = new Int32Array(3);
   const tmpCounts = new Int32Array(8);
@@ -712,12 +777,22 @@ export function sampleGibbsMcmcWorlds(
     }
     if (owner === null) {
       owner = new Int32Array(n);
+      const qmcCount = Math.max(1, numChains - 1);
+      const pickInit =
+        enhanced && qmcShift !== null && c >= 1
+          ? (dim: number) =>
+              dim === 0
+                ? ((c - 1 + qmcShift[0]) / qmcCount) % 1.0
+                : (qmcShift[dim % qmcShift.length] +
+                    (c - 0.5) * ALPHA[dim % ALPHA.length]) %
+                  1.0
+          : () => rng();
       drawSequentialWorld(
         ctx,
         prep,
         tmpCap,
         tmpCounts,
-        () => rng(),
+        pickInit,
         null,
         owner,
         null,
@@ -749,6 +824,8 @@ export function sampleGibbsMcmcWorlds(
         trumpCnts[k],
         view,
         trumpSuitIdx,
+        playedTrumpsByOpp[k],
+        enhanced,
       );
     }
 
@@ -782,6 +859,8 @@ export function sampleGibbsMcmcWorlds(
         newTrumpA,
         view,
         trumpSuitIdx,
+        playedTrumpsByOpp[a],
+        enhanced,
       );
       const newPotB = oppJointPotential(
         opps[b],
@@ -789,6 +868,8 @@ export function sampleGibbsMcmcWorlds(
         newTrumpB,
         view,
         trumpSuitIdx,
+        playedTrumpsByOpp[b],
+        enhanced,
       );
 
       const delta = deltaLogP + (newPotA + newPotB - (oppPot[a] + oppPot[b]));
@@ -855,9 +936,33 @@ export function sampleGibbsMcmcWorlds(
         fT1 = trumpCnts[1] - cardIsTrump[i1] + cardIsTrump[i0];
         fH2 = honorSums[2] - cardHonorVal[i2] + cardHonorVal[i1];
         fT2 = trumpCnts[2] - cardIsTrump[i2] + cardIsTrump[i1];
-        fPot0 = oppJointPotential(opps[0], fH0, fT0, view, trumpSuitIdx);
-        fPot1 = oppJointPotential(opps[1], fH1, fT1, view, trumpSuitIdx);
-        fPot2 = oppJointPotential(opps[2], fH2, fT2, view, trumpSuitIdx);
+        fPot0 = oppJointPotential(
+          opps[0],
+          fH0,
+          fT0,
+          view,
+          trumpSuitIdx,
+          playedTrumpsByOpp[0],
+          enhanced,
+        );
+        fPot1 = oppJointPotential(
+          opps[1],
+          fH1,
+          fT1,
+          view,
+          trumpSuitIdx,
+          playedTrumpsByOpp[1],
+          enhanced,
+        );
+        fPot2 = oppJointPotential(
+          opps[2],
+          fH2,
+          fT2,
+          view,
+          trumpSuitIdx,
+          playedTrumpsByOpp[2],
+          enhanced,
+        );
         dFwd =
           logP[i0 * 3 + 1] +
           logP[i1 * 3 + 2] +
@@ -883,9 +988,33 @@ export function sampleGibbsMcmcWorlds(
         rT1 = trumpCnts[1] - cardIsTrump[i1] + cardIsTrump[i2];
         rH2 = honorSums[2] - cardHonorVal[i2] + cardHonorVal[i0];
         rT2 = trumpCnts[2] - cardIsTrump[i2] + cardIsTrump[i0];
-        rPot0 = oppJointPotential(opps[0], rH0, rT0, view, trumpSuitIdx);
-        rPot1 = oppJointPotential(opps[1], rH1, rT1, view, trumpSuitIdx);
-        rPot2 = oppJointPotential(opps[2], rH2, rT2, view, trumpSuitIdx);
+        rPot0 = oppJointPotential(
+          opps[0],
+          rH0,
+          rT0,
+          view,
+          trumpSuitIdx,
+          playedTrumpsByOpp[0],
+          enhanced,
+        );
+        rPot1 = oppJointPotential(
+          opps[1],
+          rH1,
+          rT1,
+          view,
+          trumpSuitIdx,
+          playedTrumpsByOpp[1],
+          enhanced,
+        );
+        rPot2 = oppJointPotential(
+          opps[2],
+          rH2,
+          rT2,
+          view,
+          trumpSuitIdx,
+          playedTrumpsByOpp[2],
+          enhanced,
+        );
         dRev =
           logP[i0 * 3 + 2] +
           logP[i1 * 3] +

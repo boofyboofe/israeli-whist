@@ -108,7 +108,8 @@ export function buildCardBeliefs(
     [0, 0, 0, 0],
   ];
   const richInf = config.richPlayInferences;
-  const smartBelief = config.smartBeliefModel;
+  const enhancedV29 = config.enhancedGibbsPosterior;
+  const smartBelief = config.smartBeliefModel || enhancedV29;
   // v24: Lead-card inference trackers
   const seekLowLeadSuit: [boolean[], boolean[], boolean[], boolean[]] = [
     [false, false, false, false],
@@ -121,6 +122,13 @@ export function buildCardBeliefs(
     [0, 0, 0, 0],
     [0, 0, 0, 0],
     [0, 0, 0, 0],
+  ];
+  // v29: Avoiding-slough upper-bound tracker (sloughing high card >= 10 implies unlikely to hold even higher)
+  const maxAvoidSloughRank: [number[], number[], number[], number[]] = [
+    [15, 15, 15, 15],
+    [15, 15, 15, 15],
+    [15, 15, 15, 15],
+    [15, 15, 15, 15],
   ];
 
   if (view.completedTricks.length > 0 && view.phase === 'trick_play') {
@@ -204,6 +212,19 @@ export function buildCardBeliefs(
               }
               if (bestRank > avoidDuckHigh[p][leadSuitIdx]) {
                 avoidDuckHigh[p][leadSuitIdx] = bestRank;
+              }
+            }
+
+            // v29: Avoiding opponent void in lead suit sloughs highest-danger non-trump first
+            if (
+              enhancedV29 &&
+              sIdx !== leadSuitIdx &&
+              sIdx !== trumpSuitIdx &&
+              play.card.rank >= 10 &&
+              (mode === 'AVOIDING_EXACT' || mode === 'AVOIDING_OVER')
+            ) {
+              if (play.card.rank < maxAvoidSloughRank[p][sIdx]) {
+                maxAvoidSloughRank[p][sIdx] = play.card.rank;
               }
             }
           }
@@ -331,6 +352,11 @@ export function buildCardBeliefs(
         if (avoidLeadMaxRank[p][sIdx] > 0 && rank < avoidLeadMaxRank[p][sIdx]) {
           w *= 0.45;
         }
+      }
+
+      // v29: Avoiding-slough upper-bound inference
+      if (enhancedV29 && rank > maxAvoidSloughRank[p][sIdx]) {
+        w *= 0.45;
       }
 
       W[rowOff + p] = w < PRIOR_FLOOR ? PRIOR_FLOOR : w;
@@ -640,6 +666,7 @@ export function buildCanonicalWorlds(
       initCounts,
       desiredWorlds,
       w1Hands,
+      enhancedPosterior: config.enhancedGibbsPosterior,
     };
     return config.gibbsMcmcWorldSampling
       ? sampleGibbsMcmcWorlds(sampleCtx)

@@ -210,6 +210,8 @@ export function chooseBid(
   const useTableAware = config.tableAwareBidding;
   const useCalibratedRollout = config.calibratedRolloutBidding;
   const usePositional = config.positionalAndLastBidderBidding;
+  const useTableV27 = config.tableConditionedBiddingV27;
+  const useHandAwarePDown = calibrated || useTableV27;
   const dealsOverride = config.biddingDealsOverride;
   const legalActions = getLegalBidActions(view, view.mySeat);
   if (legalActions.length === 0) {
@@ -225,16 +227,21 @@ export function chooseBid(
     predictedMode: GameMode | 'unknown',
     cache: Map<string, TrickDistribution>,
     key: string,
+    auctionCtx?: {
+      otherBidSum: number;
+      unbidOthers: number;
+      zeroBidOpponents: number;
+    },
   ): TrickDistribution => {
     const hit = cache.get(key);
     if (hit) return hit;
     const declSeat = isDeclarer ? view.mySeat : view.declarer;
     const relativeToDeclarer =
-      usePositional && declSeat !== null
+      (usePositional || useTableV27) && declSeat !== null
         ? (view.mySeat - declSeat + 4) & 3
         : undefined;
     const isOpeningLeader =
-      usePositional && declSeat !== null
+      (usePositional || useTableV27) && declSeat !== null
         ? view.mySeat === ((declSeat + 1) & 3)
         : undefined;
     const base = estimateTrickDistribution(
@@ -246,6 +253,10 @@ export function chooseBid(
         predictedMode,
         relativeToDeclarer,
         isOpeningLeader,
+        otherBidSum: auctionCtx?.otherBidSum ?? 0,
+        unbidOthers: auctionCtx?.unbidOthers ?? 3,
+        zeroBidOpponents: auctionCtx?.zeroBidOpponents ?? 0,
+        frischCount: view.frischCount,
       },
       config,
     );
@@ -326,7 +337,7 @@ export function chooseBid(
       // Filter speculative overbids
       if (act.tricks > dist.mu + 1.2) continue;
 
-      const pDown = estimatePDown(0, 3, act.tricks, calibrated, dist.mu);
+      const pDown = estimatePDown(0, 3, act.tricks, useHandAwarePDown, dist.mu);
       const rawEV = computeBidEV(dist, act.tricks, pDown);
       const ev = useMatch
         ? adjustForMatchScore(view, dist, act.tricks, pDown, rawEV)
@@ -371,12 +382,13 @@ export function chooseBid(
     }
   }
   const unbidOthers = 3 - otherBidCount;
+  const keepAuctionCtx = { otherBidSum, unbidOthers, zeroBidOpponents };
 
   const keepDistCache = new Map<string, TrickDistribution>();
   const changeDistCache = new Map<string, TrickDistribution>();
 
-  // Base estimate for dynamic pDown (when calibrated)
-  const baseKeepDist = calibrated
+  // Base estimate for dynamic pDown (when calibrated or v27)
+  const baseKeepDist = useHandAwarePDown
     ? estimateWithOptionalRollout(
         currentTrump,
         false,
@@ -384,6 +396,7 @@ export function chooseBid(
         'unknown',
         keepDistCache,
         'unknown',
+        keepAuctionCtx,
       )
     : undefined;
 
@@ -399,7 +412,7 @@ export function chooseBid(
         otherBidSum,
         unbidOthers,
         act.tricks,
-        calibrated,
+        useHandAwarePDown,
         baseKeepDist?.mu,
       );
       const predictedMode: GameMode | 'unknown' =
@@ -412,6 +425,7 @@ export function chooseBid(
         predictedMode,
         keepDistCache,
         predictedMode,
+        keepAuctionCtx,
       );
 
       const rawEV = computeBidEV(dist, act.tricks, pDown);
@@ -444,7 +458,7 @@ export function chooseBid(
       // Filter speculative overbids
       if (act.tricks > dist.mu + 0.9) continue;
 
-      const pDown = estimatePDown(0, 3, act.tricks, calibrated, dist.mu);
+      const pDown = estimatePDown(0, 3, act.tricks, useHandAwarePDown, dist.mu);
       const rawEV = computeBidEV(dist, act.tricks, pDown);
       const adjEV = useMatch
         ? adjustForMatchScore(view, dist, act.tricks, pDown, rawEV)

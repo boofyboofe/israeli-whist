@@ -1,4 +1,5 @@
 import { SUIT_RANK, type Card, type Trump } from '../engine';
+import { applyBiddingModelV27 } from './biddingModelV27';
 import { BASELINE_AI_CONFIG, type AiConfig } from './config';
 import { popcount13 } from './knowledge';
 import type { TrickDistribution, TrickEstimatorContext } from './types';
@@ -452,7 +453,13 @@ export function estimateTrickDistributionFromMasks(
   }
 
   let effectiveVar: number;
-  if (config.dataCalibratedBidding && handSize === 13) {
+  if (config.tableConditionedBiddingV27 && handSize === 13) {
+    // v27: Table-conditioned multivariate Ridge/Logistic model fitted on 600 v26-64w rounds
+    const cal = applyBiddingModelV27(masks, trump, mu, zeroDanger, ctx);
+    mu = clamp(cal.mu, 0, maxTricks);
+    effectiveVar = cal.variance;
+    pZero = cal.pZero;
+  } else if (config.dataCalibratedBidding && handSize === 13) {
     // v23: OLS linear calibration & empirical residual variance fitted on 300 v18 rounds (1292 hands)
     if (trump === 'NT') {
       // NT: MSE 7.2094 -> 5.1475

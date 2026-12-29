@@ -99,6 +99,14 @@ export interface TrickEstimatorContext {
   readonly relativeToDeclarer?: number;
   /** True if this seat is on opening lead (seat right after dealer / declarer leads in Whist). */
   readonly isOpeningLeader?: boolean;
+  /** Sum of already-placed opponent bids under the active trump (v27). */
+  readonly otherBidSum?: number;
+  /** Number of other seats that have not yet placed a bid under the active trump (v27). */
+  readonly unbidOthers?: number;
+  /** Number of other seats that have already bid 0 under the active trump (v27). */
+  readonly zeroBidOpponents?: number;
+  /** Number of Frisch rounds played before this auction (v27). */
+  readonly frischCount?: number;
 }
 
 export interface OpponentModel {
