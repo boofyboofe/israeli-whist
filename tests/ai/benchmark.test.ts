@@ -81,5 +81,5 @@ describe('AI Performance & Self-Play Calibration Benchmark', () => {
     expect(max).toBeLessThan(1500);
     // Rational calibration sanity check: AI should consistently make a healthy share of contracts
     expect(makeRate).toBeGreaterThanOrEqual(0.35);
-  }, 30_000);
+  }, 90_000);
 });

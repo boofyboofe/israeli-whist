@@ -132,7 +132,8 @@ describe('TopHudBar, RTL/LTR isolation, toggles, and modals', () => {
     expect(screen.getByTestId('start-screen')).toBeInTheDocument();
   });
 
-  it('supports AI difficulty presets and custom think-depth sliders', () => {
+  it('supports AI difficulty presets, CustomAiModal model picker, and manual sliders tab', async () => {
+    const { listAiModels } = await import('../../src/ai');
     window.history.replaceState({}, '', '/?seed=77&fast=1');
     render(<App />);
 
@@ -141,6 +142,7 @@ describe('TopHudBar, RTL/LTR isolation, toggles, and modals', () => {
       'aria-checked',
       'true',
     );
+    expect(screen.queryByTestId('custom-ai-modal')).not.toBeInTheDocument();
     expect(screen.queryByTestId('custom-depth-panel')).not.toBeInTheDocument();
 
     // Switch to medium
@@ -150,12 +152,29 @@ describe('TopHudBar, RTL/LTR isolation, toggles, and modals', () => {
       'true',
     );
 
-    // Switch to custom and tweak sliders
+    // Clicking custom opens modal listing all registered AI models
     fireEvent.click(screen.getByTestId('difficulty-preset-custom'));
+    expect(screen.getByTestId('custom-ai-modal')).toBeInTheDocument();
+    const allModels = listAiModels();
+    for (const model of allModels) {
+      expect(screen.getByTestId(`custom-model-option-${model.id}`)).toBeInTheDocument();
+    }
+
+    // Pick a specific model -> closes modal and updates description
+    fireEvent.click(screen.getByTestId('custom-model-option-v25-det-sampling-48w'));
+    expect(screen.queryByTestId('custom-ai-modal')).not.toBeInTheDocument();
+    expect(screen.getByTestId('difficulty-description')).toHaveTextContent(
+      'v25-det-sampling-48w',
+    );
+
+    // Re-clicking custom opens modal again; switch to manual sliders tab
+    fireEvent.click(screen.getByTestId('difficulty-preset-custom'));
+    expect(screen.getByTestId('custom-ai-modal')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('custom-tab-sliders'));
     expect(screen.getByTestId('custom-depth-panel')).toBeInTheDocument();
 
     fireEvent.change(screen.getByTestId('custom-slider-worlds'), {
-      target: { value: '18' },
+      target: { value: '48' },
     });
     fireEvent.change(screen.getByTestId('custom-slider-endgame'), {
       target: { value: '6' },
@@ -166,6 +185,10 @@ describe('TopHudBar, RTL/LTR isolation, toggles, and modals', () => {
     fireEvent.change(screen.getByTestId('custom-slider-bidding'), {
       target: { value: '12' },
     });
+
+    fireEvent.click(screen.getByTestId('custom-modal-confirm'));
+    expect(screen.queryByTestId('custom-ai-modal')).not.toBeInTheDocument();
+    expect(screen.getByTestId('difficulty-description')).toHaveTextContent('48');
 
     fireEvent.click(screen.getByTestId('start-game-btn'));
     expect(screen.getByTestId('top-hud')).toBeInTheDocument();

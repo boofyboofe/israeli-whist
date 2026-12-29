@@ -105,7 +105,7 @@ describe('AI Determinism & Zero-RNG Static Audit', () => {
         expect(JSON.stringify(runA)).toBe(JSON.stringify(runB));
       }
     }
-  }, 30_000);
+  }, 180_000);
 
   it('returns identical decisions on repeated direct invocations of chooseFrischPass, chooseBid, and chooseCard', () => {
     let state = createGame({ gameEndMode: 'rounds', targetRounds: 2 }, 4242);

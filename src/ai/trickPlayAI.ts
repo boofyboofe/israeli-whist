@@ -537,7 +537,11 @@ function chooseMidgameCard(
         .slice(0, 3);
 
       if (topCandidates.length >= 2) {
-        const refWorlds = worlds.slice(0, Math.min(10, worlds.length));
+        const refWorldCap =
+          config.deterministicWorldSampling || config.gibbsMcmcWorldSampling
+            ? Math.max(10, Math.round(worlds.length * 0.65))
+            : 10;
+        const refWorlds = worlds.slice(0, Math.min(refWorldCap, worlds.length));
         let refWeightSum = 0;
         for (let i = 0; i < refWorlds.length; i++) refWeightSum += refWorlds[i].weight;
         const invRefW = refWeightSum > 0 ? 1.0 / refWeightSum : 1.0;

@@ -53,6 +53,10 @@ export interface AiConfig {
   readonly dataCalibratedBidding: boolean;
   /** v24: Gentle bounded bidding priors + lead-card play inferences in Sinkhorn/IPF beliefs. */
   readonly smartBeliefModel: boolean;
+  /** v25: Deterministic QMC / Stratified Sequential Importance Sampling from beliefs.probs + joint bid potential. */
+  readonly deterministicWorldSampling: boolean;
+  /** v26: Deterministic-seeded Pairwise-Swap & 3-Cycle Gibbs MCMC sampling from exact joint posterior. */
+  readonly gibbsMcmcWorldSampling: boolean;
   /** Optional custom depth override: max canonical worlds generated/used. */
   readonly worldCountOverride?: number;
   /** Optional custom depth override: remaining tricks threshold to enter exact MaxN solver. */
@@ -88,6 +92,32 @@ export const BASELINE_AI_CONFIG: AiConfig = {
   evFrischPassing: false,
   dataCalibratedBidding: false,
   smartBeliefModel: false,
+  deterministicWorldSampling: false,
+  gibbsMcmcWorldSampling: false,
+};
+
+/**
+ * Active default AI configuration used by the game UI (`grandmaster` preset).
+ * Empirically crowned champion `v26-gibbs-mcmc-64w` (v20-v23-combo + multi-chain Gibbs MCMC @ 64W):
+ * - Unseen 100g 2v2 vs v20-v23-combo (seed=450000): 54.0% (54/45/1), Δ=+1.01/rd (make 54.1% vs 50.1%)
+ * - Direct 100g 2v2 vs v26-gibbs-mcmc-32w (seed=450000): 52.0% (52/47/1), Δ=+0.45/rd
+ * - Direct 100g 2v2 vs v25-det-sampling-48w (seed=450000): 54.0% (54/45/1), Δ=+1.35/rd (make 55.7% vs 54.8%)
+ * - Self-Play latency (100rd, single-core): p50=0.93ms, p95=123.78ms, max=303.49ms
+ */
+export const DEFAULT_AI_CONFIG: AiConfig = {
+  ...BASELINE_AI_CONFIG,
+  deeperMidgameSearch: true,
+  multiWorldEndgame: true,
+  richPlayInferences: true,
+  midgameTwoPly: true,
+  pimcMidgameRollouts: true,
+  deepEndgameRolloutLeaf: true,
+  activeContractDisruption: true,
+  ultraDeepSearch: true,
+  zobristFastMaxN: true,
+  dataCalibratedBidding: true,
+  gibbsMcmcWorldSampling: true,
+  worldCountOverride: 64,
 };
 
 export interface AiModel {

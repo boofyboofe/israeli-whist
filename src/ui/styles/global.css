@@ -1917,6 +1917,117 @@ select {
   cursor: pointer;
 }
 
+/* ==================== CUSTOM AI MODEL MODAL ==================== */
+.custom-ai-modal {
+  width: min(680px, 96vw);
+  max-height: 86dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.custom-ai-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.custom-ai-tab {
+  width: 100%;
+  font-size: 0.92rem;
+}
+
+.custom-model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(58dvh, 460px);
+  overflow-y: auto;
+  padding-inline-end: 4px;
+}
+
+.custom-model-item {
+  width: 100%;
+  text-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(11, 20, 24, 0.72);
+  border: 2px solid var(--surface-border);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 120ms ease;
+}
+
+.custom-model-item:hover {
+  border-color: rgba(245, 184, 46, 0.65);
+  background: rgba(20, 34, 42, 0.88);
+  transform: translateY(-1px);
+}
+
+.custom-model-item--active {
+  border-color: var(--chip-gold);
+  background: rgba(245, 184, 46, 0.16);
+  box-shadow: 0 0 0 1px rgba(245, 184, 46, 0.35), 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.custom-model-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.custom-model-name {
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+}
+
+.custom-model-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.custom-model-default-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(245, 184, 46, 0.22);
+  border: 1px solid var(--chip-gold);
+  color: #ffe8a3;
+}
+
+.custom-model-id {
+  font-size: 0.74rem;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+}
+
+.custom-model-desc {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.custom-sliders-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.custom-modal-confirm-btn {
+  width: 100%;
+}
+
 /* ==================== SHORT VIEWPORT COMPACTING ==================== */
 @media (max-height: 700px) {
   .top-hud {

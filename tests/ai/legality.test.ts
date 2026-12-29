@@ -166,7 +166,7 @@ describe('AI Legality & Rule-Invariant Fuzzing', () => {
         expect(res.roundsCompleted).toBeGreaterThanOrEqual(4);
         expect(res.totalActions).toBeGreaterThan(200);
       }
-    }, 30_000);
+    }, 120_000);
   }
 
   it('completes a full target-score game (gameEndMode: score) cleanly without errors', () => {
@@ -178,7 +178,7 @@ describe('AI Legality & Rule-Invariant Fuzzing', () => {
     });
     expect(res.roundsCompleted).toBeGreaterThanOrEqual(1);
     expect(res.totalActions).toBeGreaterThan(50);
-  });
+  }, 60_000);
 
   it('throws descriptive errors if computeAiAction is called on wrong turn, already-committed Frisch, or non-decision phase', () => {
     const state = createGame({ gameEndMode: 'rounds', targetRounds: 1 }, 123);

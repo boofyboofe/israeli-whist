@@ -1,4 +1,5 @@
-import { BASELINE_AI_CONFIG, type AiConfig } from './config';
+import { BASELINE_AI_CONFIG, DEFAULT_AI_CONFIG, type AiConfig } from './config';
+import { AI_MODELS } from './registry';
 
 export type AiDifficultyPreset =
   | 'easy'
@@ -8,7 +9,7 @@ export type AiDifficultyPreset =
   | 'custom';
 
 export interface CustomAiDepth {
-  /** Max canonical worlds generated & evaluated (1..32). */
+  /** Max canonical worlds generated & evaluated (1..64). */
   readonly worlds: number;
   /** Remaining tricks threshold to enter exact MaxN endgame solver (3..7). */
   readonly endgameDepth: number;
@@ -21,6 +22,7 @@ export interface CustomAiDepth {
 export interface AiDifficultySelection {
   readonly preset: AiDifficultyPreset;
   readonly custom: CustomAiDepth;
+  readonly customModelId?: string;
 }
 
 export const DEFAULT_CUSTOM_AI_DEPTH: CustomAiDepth = {
@@ -69,14 +71,14 @@ export const AI_DIFFICULTY_META: readonly AiDifficultyMeta[] = [
     id: 'grandmaster',
     label: 'אלוף',
     shortLabel: 'אלוף',
-    description: 'Zobrist MaxN מהיר + כיול הכרזות מבוסס-דאטה על v18 (v20+v23)',
+    description: 'Gibbs MCMC ב-64 עולמות + Zobrist MaxN + כיול הכרזות (v26)',
     badgeColor: 'gold',
   },
   {
     id: 'custom',
     label: 'מותאם אישית',
     shortLabel: 'מותאם',
-    description: 'שליטה מלאה בעולמות מדומיינים, עומק חיפוש, תקציב צמתים והכרזות',
+    description: 'בחירה מבין כל מודלי ה-AI וכוונון עומק חיפוש',
     badgeColor: 'crimson',
   },
 ];
@@ -96,24 +98,13 @@ const GM_V12_TO_V14_CONFIG: AiConfig = {
   activeContractDisruption: true,
 };
 
-const ULTRA_V18_CONFIG: AiConfig = {
-  ...GM_V12_TO_V14_CONFIG,
-  ultraDeepSearch: true,
-};
-
-const CHAMPION_V20_V23_CONFIG: AiConfig = {
-  ...ULTRA_V18_CONFIG,
-  zobristFastMaxN: true,
-  dataCalibratedBidding: true,
-};
-
 /**
- * Resolve the concrete AiConfig for a given difficulty preset or custom depth selection.
- * Accepts `grandmasterBase` so the default promoted winner is always used for `grandmaster` and `custom`.
+ * Resolve the concrete AiConfig for a given difficulty preset, custom model ID, or custom depth selection.
+ * Accepts `grandmasterBase` so the default promoted winner is always used for `grandmaster` and `custom` sliders.
  */
 export function resolveAiConfig(
   selection: AiDifficultySelection,
-  grandmasterBase: AiConfig = CHAMPION_V20_V23_CONFIG,
+  grandmasterBase: AiConfig = DEFAULT_AI_CONFIG,
 ): AiConfig {
   switch (selection.preset) {
     case 'easy':
@@ -125,7 +116,13 @@ export function resolveAiConfig(
     case 'grandmaster':
       return grandmasterBase;
     case 'custom': {
-      const worlds = Math.max(1, Math.min(32, Math.round(selection.custom.worlds)));
+      if (selection.customModelId) {
+        const found = AI_MODELS.find((m) => m.id === selection.customModelId);
+        if (found) {
+          return found.config;
+        }
+      }
+      const worlds = Math.max(1, Math.min(64, Math.round(selection.custom.worlds)));
       const endgameDepth = Math.max(
         3,
         Math.min(7, Math.round(selection.custom.endgameDepth)),
@@ -156,6 +153,9 @@ export function resolveAiConfig(
 export function formatAiDifficultyBadge(selection: AiDifficultySelection): string {
   const meta = AI_DIFFICULTY_META.find((m) => m.id === selection.preset);
   if (selection.preset === 'custom') {
+    if (selection.customModelId) {
+      return `AI: ${selection.customModelId}`;
+    }
     return `AI: מותאם (${selection.custom.worlds}W · ${selection.custom.endgameDepth}T)`;
   }
   return `AI: ${meta?.label ?? 'אלוף'}`;

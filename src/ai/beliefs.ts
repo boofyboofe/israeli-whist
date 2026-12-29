@@ -13,18 +13,14 @@ import {
   type ExactKnowledge,
 } from './types';
 
+import {
+  checkHall3,
+  sampleDeterministicProbabilisticWorlds,
+  sampleGibbsMcmcWorlds,
+} from './worldSampler';
+
 const IPF_ITERATIONS = 10;
 const PRIOR_FLOOR = 1e-4;
-
-function checkHall3(c: Int32Array, cap: Int32Array): boolean {
-  if (c[1] > cap[0]) return false;
-  if (c[2] > cap[1]) return false;
-  if (c[4] > cap[2]) return false;
-  if (c[1] + c[2] + c[3] > cap[0] + cap[1]) return false;
-  if (c[1] + c[4] + c[5] > cap[0] + cap[2]) return false;
-  if (c[2] + c[4] + c[6] > cap[1] + cap[2]) return false;
-  return true;
-}
 
 /**
  * Layer 2: Deterministic soft belief matrix P(card in seat) via
@@ -615,6 +611,41 @@ export function buildCanonicalWorlds(
     return Math.log(beliefs.probs[id * 4 + opps[k]] + 1e-6);
   });
 
+  // Determine target number of canonical worlds
+  const useProbSampling =
+    config.deterministicWorldSampling || config.gibbsMcmcWorldSampling;
+  const desiredWorlds =
+    config.worldCountOverride !== undefined
+      ? Math.max(1, Math.min(64, Math.floor(config.worldCountOverride)))
+      : useProbSampling
+        ? 24
+        : config.bayesianWorldReweighting
+          ? 32
+          : config.pimcMidgameRollouts
+            ? 12
+            : config.richPlayInferences
+              ? 5
+              : 3;
+
+  if (useProbSampling && hallPossible) {
+    const sampleCtx = {
+      view,
+      knowledge,
+      beliefs,
+      baseHands,
+      opps,
+      baseCap,
+      eligMasks,
+      bitCounts,
+      initCounts,
+      desiredWorlds,
+      w1Hands,
+    };
+    return config.gibbsMcmcWorldSampling
+      ? sampleGibbsMcmcWorlds(sampleCtx)
+      : sampleDeterministicProbabilisticWorlds(sampleCtx);
+  }
+
   // World 2: Conservative / Threat World
   const behindSeat = nextSeat(mySeat);
   const trumpSuitIdx =
@@ -674,18 +705,6 @@ export function buildCanonicalWorlds(
     }
     return Math.log(pr + 1e-6);
   });
-
-  // Determine target number of canonical worlds
-  const desiredWorlds =
-    config.worldCountOverride !== undefined
-      ? Math.max(1, Math.min(32, Math.floor(config.worldCountOverride)))
-      : config.bayesianWorldReweighting
-        ? 32
-        : config.pimcMidgameRollouts
-          ? 12
-          : config.richPlayInferences
-            ? 5
-            : 3;
 
   // Deduplicate and normalize weights
   let raw: {

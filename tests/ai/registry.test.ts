@@ -44,10 +44,20 @@ describe('AI Model Registry & Default Selection', () => {
     expect(ids).toContain('v24-smart-beliefs');
     expect(ids).toContain('v20-v23-combo');
     expect(ids).toContain('v20-v23-v24-combo');
+    expect(ids).toContain('v25-det-sampling-12w');
+    expect(ids).toContain('v25-det-sampling-24w');
+    expect(ids).toContain('v25-det-sampling-32w');
+    expect(ids).toContain('v26-gibbs-mcmc-12w');
+    expect(ids).toContain('v26-gibbs-mcmc-24w');
+    expect(ids).toContain('v26-gibbs-mcmc-32w');
+    expect(ids).toContain('v25-det-sampling-48w');
+    expect(ids).toContain('v25-det-sampling-64w');
+    expect(ids).toContain('v26-gibbs-mcmc-48w');
+    expect(ids).toContain('v26-gibbs-mcmc-64w');
   });
 
-  it('defaults to the empirically winning v20-v23-combo configuration', () => {
-    expect(DEFAULT_AI_MODEL_ID).toBe('v20-v23-combo');
+  it('defaults to the empirically winning v26-gibbs-mcmc-64w configuration', () => {
+    expect(DEFAULT_AI_MODEL_ID).toBe('v26-gibbs-mcmc-64w');
     expect(DEFAULT_AI_CONFIG.deeperMidgameSearch).toBe(true);
     expect(DEFAULT_AI_CONFIG.multiWorldEndgame).toBe(true);
     expect(DEFAULT_AI_CONFIG.richPlayInferences).toBe(true);
@@ -58,6 +68,9 @@ describe('AI Model Registry & Default Selection', () => {
     expect(DEFAULT_AI_CONFIG.ultraDeepSearch).toBe(true);
     expect(DEFAULT_AI_CONFIG.zobristFastMaxN).toBe(true);
     expect(DEFAULT_AI_CONFIG.dataCalibratedBidding).toBe(true);
+    expect(DEFAULT_AI_CONFIG.gibbsMcmcWorldSampling).toBe(true);
+    expect(DEFAULT_AI_CONFIG.worldCountOverride).toBe(64);
+    expect(DEFAULT_AI_CONFIG.deterministicWorldSampling).toBe(false);
     expect(DEFAULT_AI_CONFIG.smartBeliefModel).toBe(false);
     expect(DEFAULT_AI_CONFIG.calibratedRolloutBidding).toBe(false);
     expect(DEFAULT_AI_CONFIG.bayesianWorldReweighting).toBe(false);
@@ -76,7 +89,7 @@ describe('AI Model Registry & Default Selection', () => {
     expect(v0.computeAction(view)).toEqual(computeAiAction(view, v0.config));
   });
 
-  it('resolves difficulty presets and custom think-depth overrides cleanly', () => {
+  it('resolves difficulty presets, custom model selection, and custom think-depth overrides cleanly', () => {
     const easy = resolveAiConfig({ preset: 'easy', custom: DEFAULT_CUSTOM_AI_DEPTH }, DEFAULT_AI_CONFIG);
     const medium = resolveAiConfig({ preset: 'medium', custom: DEFAULT_CUSTOM_AI_DEPTH }, DEFAULT_AI_CONFIG);
     const hard = resolveAiConfig({ preset: 'hard', custom: DEFAULT_CUSTOM_AI_DEPTH }, DEFAULT_AI_CONFIG);
@@ -88,6 +101,16 @@ describe('AI Model Registry & Default Selection', () => {
     expect(hard.pimcMidgameRollouts).toBe(true);
     expect(hard.ultraDeepSearch).toBe(false);
     expect(gm).toEqual(DEFAULT_AI_CONFIG);
+
+    const customModelSel = {
+      preset: 'custom' as const,
+      customModelId: 'v25-det-sampling-48w',
+      custom: DEFAULT_CUSTOM_AI_DEPTH,
+    };
+    expect(resolveAiConfig(customModelSel, DEFAULT_AI_CONFIG)).toEqual(
+      getAiModel('v25-det-sampling-48w').config,
+    );
+    expect(formatAiDifficultyBadge(customModelSel)).toBe('AI: v25-det-sampling-48w');
 
     const customSel = {
       preset: 'custom' as const,

@@ -802,12 +802,37 @@ export function solveEndgame(
   }
 
   let activeWorlds: readonly CanonicalWorld[];
+  const useProbSampling =
+    config.deterministicWorldSampling || config.gibbsMcmcWorldSampling;
   const customWorldCap =
     config.worldCountOverride !== undefined
-      ? Math.max(1, Math.min(32, Math.floor(config.worldCountOverride)))
+      ? Math.max(1, Math.min(64, Math.floor(config.worldCountOverride)))
       : undefined;
 
-  if (customWorldCap !== undefined) {
+  if (useProbSampling) {
+    const wCap =
+      customWorldCap !== undefined
+        ? Math.min(customWorldCap, worlds.length)
+        : worlds.length;
+    if (remainingTricks <= 4) {
+      activeWorlds = worlds.slice(0, Math.min(wCap, 24));
+    } else if (remainingTricks === 5) {
+      activeWorlds = worlds.slice(
+        0,
+        Math.min(wCap, Math.max(6, Math.round(wCap * 0.5))),
+      );
+    } else if (remainingTricks === 6) {
+      activeWorlds = worlds.slice(
+        0,
+        Math.min(wCap, Math.max(4, Math.round(wCap * 0.35))),
+      );
+    } else {
+      activeWorlds = worlds.slice(
+        0,
+        Math.min(wCap, Math.max(3, Math.round(wCap * 0.25))),
+      );
+    }
+  } else if (customWorldCap !== undefined) {
     activeWorlds = worlds.slice(0, customWorldCap);
   } else if (config.ultraDeepSearch) {
     if (remainingTricks <= 4) activeWorlds = worlds.slice(0, 8);
@@ -876,6 +901,25 @@ export function solveEndgame(
   if (config.zobristFastMaxN && config.endgameNodeBudgetOverride === undefined && remainingTricks >= 5) {
     // Convert Zobrist speedup into ~25% deeper search in 5-7 trick endgames
     maxNodesPerWorld = Math.round(maxNodesPerWorld * 1.25);
+  }
+
+  if (useProbSampling && config.endgameNodeBudgetOverride === undefined) {
+    if (remainingTricks === 5) {
+      maxNodesPerWorld = Math.max(
+        12_000,
+        Math.min(maxNodesPerWorld, Math.round(240_000 / activeWorlds.length)),
+      );
+    } else if (remainingTricks === 6) {
+      maxNodesPerWorld = Math.max(
+        12_000,
+        Math.min(maxNodesPerWorld, Math.round(160_000 / activeWorlds.length)),
+      );
+    } else if (remainingTricks >= 7) {
+      maxNodesPerWorld = Math.max(
+        10_000,
+        Math.min(maxNodesPerWorld, Math.round(90_000 / activeWorlds.length)),
+      );
+    }
   }
 
   const perCandidateMaxNodes = Math.max(

@@ -3,10 +3,12 @@ import { DEFAULT_SETTINGS, type GameSettings } from '../../engine';
 import {
   AI_DIFFICULTY_META,
   DEFAULT_AI_DIFFICULTY,
+  listAiModels,
   type AiDifficultyPreset,
   type AiDifficultySelection,
   type CustomAiDepth,
 } from '../../ai';
+import { CustomAiModal } from './CustomAiModal';
 
 interface StartScreenProps {
   onStart: (settings: GameSettings) => void;
@@ -51,6 +53,7 @@ export function StartScreen({
   const [localDifficulty, setLocalDifficulty] = useState<AiDifficultySelection>(
     DEFAULT_AI_DIFFICULTY,
   );
+  const [isCustomModalOpen, setIsCustomModalOpen] = useState<boolean>(false);
 
   const effectiveDifficulty = aiDifficulty ?? localDifficulty;
   const updateDifficulty = (next: AiDifficultySelection) => {
@@ -61,7 +64,20 @@ export function StartScreen({
     }
   };
   const setPreset = (preset: AiDifficultyPreset) => {
-    updateDifficulty({ ...effectiveDifficulty, preset });
+    if (preset === 'custom') {
+      updateDifficulty({ ...effectiveDifficulty, preset: 'custom' });
+      setIsCustomModalOpen(true);
+    } else {
+      updateDifficulty({ ...effectiveDifficulty, preset });
+      setIsCustomModalOpen(false);
+    }
+  };
+  const selectCustomModel = (modelId: string) => {
+    updateDifficulty({
+      ...effectiveDifficulty,
+      preset: 'custom',
+      customModelId: modelId,
+    });
   };
   const setCustomField = <K extends keyof CustomAiDepth>(
     key: K,
@@ -69,6 +85,7 @@ export function StartScreen({
   ) => {
     updateDifficulty({
       preset: 'custom',
+      customModelId: undefined,
       custom: { ...effectiveDifficulty.custom, [key]: value },
     });
   };
@@ -76,6 +93,18 @@ export function StartScreen({
   const activeMeta =
     AI_DIFFICULTY_META.find((m) => m.id === effectiveDifficulty.preset) ??
     AI_DIFFICULTY_META[3];
+
+  const selectedCustomModel =
+    effectiveDifficulty.preset === 'custom' && effectiveDifficulty.customModelId
+      ? listAiModels().find((m) => m.id === effectiveDifficulty.customModelId)
+      : undefined;
+
+  const difficultyDescription =
+    effectiveDifficulty.preset === 'custom'
+      ? selectedCustomModel
+        ? `מודל נבחר: ${selectedCustomModel.name} (${selectedCustomModel.id})`
+        : `כוונון ידני: ${effectiveDifficulty.custom.worlds} עולמות · ${effectiveDifficulty.custom.endgameDepth} לקיחות לסיום`
+      : activeMeta.description;
 
   const parsedRounds = parsePositiveInt(targetRoundsRaw);
   const parsedScore = parsePositiveInt(targetScoreRaw);
@@ -128,7 +157,7 @@ export function StartScreen({
           <div className="start-section-header">
             <span className="start-section-title">רמת קושי</span>
             <span className="start-section-hint" data-testid="difficulty-description">
-              {activeMeta.description}
+              {difficultyDescription}
             </span>
           </div>
           <div
@@ -164,95 +193,6 @@ export function StartScreen({
               );
             })}
           </div>
-
-          {effectiveDifficulty.preset === 'custom' && (
-            <div
-              className="custom-depth-panel"
-              data-testid="custom-depth-panel"
-            >
-              <div className="depth-slider-row">
-                <div className="depth-slider-header">
-                  <label htmlFor="slider-worlds">עולמות מדומיינים</label>
-                  <span className="ltr-num mono-num">
-                    {effectiveDifficulty.custom.worlds}
-                  </span>
-                </div>
-                <input
-                  id="slider-worlds"
-                  type="range"
-                  min={1}
-                  max={32}
-                  step={1}
-                  data-testid="custom-slider-worlds"
-                  value={effectiveDifficulty.custom.worlds}
-                  onChange={(e) => setCustomField('worlds', Number(e.target.value))}
-                />
-              </div>
-
-              <div className="depth-slider-row">
-                <div className="depth-slider-header">
-                  <label htmlFor="slider-endgame">עומק סיום (לקיחות)</label>
-                  <span className="ltr-num mono-num">
-                    {effectiveDifficulty.custom.endgameDepth}
-                  </span>
-                </div>
-                <input
-                  id="slider-endgame"
-                  type="range"
-                  min={3}
-                  max={7}
-                  step={1}
-                  data-testid="custom-slider-endgame"
-                  value={effectiveDifficulty.custom.endgameDepth}
-                  onChange={(e) =>
-                    setCustomField('endgameDepth', Number(e.target.value))
-                  }
-                />
-              </div>
-
-              <div className="depth-slider-row">
-                <div className="depth-slider-header">
-                  <label htmlFor="slider-nodes">צמתים לעולם</label>
-                  <span className="ltr-num mono-num">
-                    {effectiveDifficulty.custom.searchNodes.toLocaleString('en-US')}
-                  </span>
-                </div>
-                <input
-                  id="slider-nodes"
-                  type="range"
-                  min={5000}
-                  max={45000}
-                  step={2500}
-                  data-testid="custom-slider-nodes"
-                  value={effectiveDifficulty.custom.searchNodes}
-                  onChange={(e) =>
-                    setCustomField('searchNodes', Number(e.target.value))
-                  }
-                />
-              </div>
-
-              <div className="depth-slider-row">
-                <div className="depth-slider-header">
-                  <label htmlFor="slider-bidding">סימולציות הכרזה</label>
-                  <span className="ltr-num mono-num">
-                    {effectiveDifficulty.custom.biddingRollouts}
-                  </span>
-                </div>
-                <input
-                  id="slider-bidding"
-                  type="range"
-                  min={0}
-                  max={24}
-                  step={2}
-                  data-testid="custom-slider-bidding"
-                  value={effectiveDifficulty.custom.biddingRollouts}
-                  onChange={(e) =>
-                    setCustomField('biddingRollouts', Number(e.target.value))
-                  }
-                />
-              </div>
-            </div>
-          )}
         </div>
 
         <div className="start-options-grid">
@@ -405,6 +345,15 @@ export function StartScreen({
           התחל משחק
         </button>
       </form>
+
+      {isCustomModalOpen && (
+        <CustomAiModal
+          selection={effectiveDifficulty}
+          onSelectModel={selectCustomModel}
+          onChangeCustomField={setCustomField}
+          onClose={() => setIsCustomModalOpen(false)}
+        />
+      )}
     </section>
   );
 }
