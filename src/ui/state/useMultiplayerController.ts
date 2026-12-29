@@ -57,6 +57,7 @@ export interface MultiplayerController {
   replaceWithBot: (seat: Seat) => void;
   updateSettings: (settings: GameSettings) => void;
   updateAiDifficulty: (difficulty: AiDifficultySelection) => void;
+  updateTurnTimer: (seconds: number | null) => void;
   startGame: () => void;
   playAgain: () => void;
   dispatchAction: (action: GameAction) => void;
@@ -79,6 +80,7 @@ export function useMultiplayerController(isFastMode: boolean): MultiplayerContro
     lobby: null,
     view: null,
     resolvingTrick: null,
+    turnTimer: null,
     lastNotice: null,
     error: null,
   });
@@ -327,6 +329,7 @@ export function useMultiplayerController(isFastMode: boolean): MultiplayerContro
     replaceWithBot: (seat) => managerRef.current?.replaceWithBot(seat),
     updateSettings: (settings) => managerRef.current?.updateSettings(settings),
     updateAiDifficulty: (difficulty) => managerRef.current?.updateAiDifficulty(difficulty),
+    updateTurnTimer: (seconds) => managerRef.current?.updateTurnTimer(seconds),
     startGame: () => managerRef.current?.startGame(),
     playAgain: () => managerRef.current?.playAgain(),
     dispatchAction: (action) => managerRef.current?.dispatchAction(action),

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_SETTINGS,
   getLegalBidActions,
@@ -519,5 +519,111 @@ describe('MultiplayerRoomManager (P2P Option 1B)', () => {
 
     host.leave();
     guest.leave();
+  });
+
+  it('syncs host-configured turnTimerSeconds and ignores guest mutations', async () => {
+    const mesh = createInMemoryMesh();
+    const p0 = createPeer(mesh, 'id-0', 'Alice', 'peer-0');
+    const p1 = createPeer(mesh, 'id-1', 'Bob', 'peer-1');
+
+    const code = p0.manager.createRoom('TMR01');
+    p1.manager.joinRoom(code);
+    await flushMicrotasks(20);
+
+    expect(p0.getSnapshot().lobby?.turnTimerSeconds).toBe(30);
+    expect(p1.getSnapshot().lobby?.turnTimerSeconds).toBe(30);
+
+    p0.manager.updateTurnTimer(15);
+    await flushMicrotasks(10);
+    expect(p0.getSnapshot().lobby?.turnTimerSeconds).toBe(15);
+    expect(p1.getSnapshot().lobby?.turnTimerSeconds).toBe(15);
+
+    // Guest cannot mutate turnTimerSeconds
+    p1.manager.updateTurnTimer(60);
+    await flushMicrotasks(10);
+    expect(p0.getSnapshot().lobby?.turnTimerSeconds).toBe(15);
+    expect(p1.getSnapshot().lobby?.turnTimerSeconds).toBe(15);
+
+    // Setting null disables timer
+    p0.manager.updateTurnTimer(null);
+    await flushMicrotasks(10);
+    expect(p0.getSnapshot().lobby?.turnTimerSeconds).toBeNull();
+    expect(p1.getSnapshot().lobby?.turnTimerSeconds).toBeNull();
+
+    p0.manager.leave();
+    p1.manager.leave();
+  });
+
+  it('auto-plays a legal AI move when turn timer expires and does not fire when disabled', async () => {
+    vi.useFakeTimers();
+    try {
+      const mesh = createInMemoryMesh();
+      const p0 = createPeer(mesh, 'id-0', 'Alice', 'peer-0', { seed: 42 });
+      const p1 = createPeer(mesh, 'id-1', 'Bob', 'peer-1');
+      const p2 = createPeer(mesh, 'id-2', 'Carol', 'peer-2');
+      const p3 = createPeer(mesh, 'id-3', 'Dave', 'peer-3');
+
+      const code = p0.manager.createRoom('TMR02', DEFAULT_SETTINGS, undefined, 5);
+      p1.manager.joinRoom(code);
+      p2.manager.joinRoom(code);
+      p3.manager.joinRoom(code);
+      await flushMicrotasks(20);
+
+      p0.manager.startGame();
+      await flushMicrotasks(20);
+
+      const initialTurn = p0.getSnapshot().view!.currentTurn;
+      const initialHistoryLen = p0.getSnapshot().view!.biddingHistory.length;
+      expect(p0.getSnapshot().turnTimer?.totalSeconds).toBe(5);
+      expect(p1.getSnapshot().turnTimer?.totalSeconds).toBe(5);
+      expect(p0.getSnapshot().turnTimer?.seat).toBe(initialTurn);
+
+      // Before expiry, turn has not advanced
+      vi.advanceTimersByTime(4500);
+      await flushMicrotasks(10);
+      expect(p0.getSnapshot().view!.biddingHistory.length).toBe(initialHistoryLen);
+
+      // After expiry, AI automatically makes a legal move and notice is shown
+      vi.advanceTimersByTime(700);
+      await flushMicrotasks(20);
+      expect(p0.getSnapshot().view!.biddingHistory.length).toBe(initialHistoryLen + 1);
+      expect(p0.getSnapshot().lastNotice).toContain('נגמר הזמן');
+
+      p0.manager.leave();
+      p1.manager.leave();
+      p2.manager.leave();
+      p3.manager.leave();
+
+      // Disabled timer: turnTimer is null and never auto-plays
+      const mesh2 = createInMemoryMesh();
+      const q0 = createPeer(mesh2, 'q-0', 'Alice', 'qp-0', { seed: 42 });
+      const q1 = createPeer(mesh2, 'q-1', 'Bob', 'qp-1');
+      const q2 = createPeer(mesh2, 'q-2', 'Carol', 'qp-2');
+      const q3 = createPeer(mesh2, 'q-3', 'Dave', 'qp-3');
+
+      const code2 = q0.manager.createRoom('TMR03', DEFAULT_SETTINGS, undefined, null);
+      q1.manager.joinRoom(code2);
+      q2.manager.joinRoom(code2);
+      q3.manager.joinRoom(code2);
+      await flushMicrotasks(20);
+
+      q0.manager.startGame();
+      await flushMicrotasks(20);
+
+      expect(q0.getSnapshot().turnTimer).toBeNull();
+      expect(q1.getSnapshot().turnTimer).toBeNull();
+      const startHistLen = q0.getSnapshot().view!.biddingHistory.length;
+
+      vi.advanceTimersByTime(60_000);
+      await flushMicrotasks(20);
+      expect(q0.getSnapshot().view!.biddingHistory.length).toBe(startHistLen);
+
+      q0.manager.leave();
+      q1.manager.leave();
+      q2.manager.leave();
+      q3.manager.leave();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

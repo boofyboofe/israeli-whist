@@ -35,8 +35,12 @@ import type {
   ReadyPayload,
   SeatOccupant,
   SeatReqPayload,
+  TurnTimerState,
   ViewSyncPayload,
 } from './types';
+
+export const DEFAULT_TURN_TIMER_SECONDS = 30;
+export const TURN_TIMER_PRESETS: readonly (number | null)[] = [null, 15, 30, 45, 60];
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_CODE_LENGTH = 5;
@@ -110,6 +114,8 @@ export class MultiplayerRoomManager {
   private actionSeq = 0;
   private botTimer: ReturnType<typeof setTimeout> | null = null;
   private trickTimer: ReturnType<typeof setTimeout> | null = null;
+  private turnTimerHandle: ReturnType<typeof setTimeout> | null = null;
+  private turnTimerState: TurnTimerState | null = null;
   private helloRetryTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: MultiplayerRoomManagerOptions) {
@@ -140,6 +146,7 @@ export class MultiplayerRoomManager {
       lobby: this.lobby,
       view: this.view,
       resolvingTrick: this.resolvingTrick,
+      turnTimer: this.getOutgoingTurnTimer(),
       lastNotice: this.lastNotice,
       error: this.error,
     };
@@ -179,6 +186,157 @@ export class MultiplayerRoomManager {
     return null;
   }
 
+  private clearTurnTimer(): void {
+    if (this.turnTimerHandle !== null) {
+      clearTimeout(this.turnTimerHandle);
+      this.turnTimerHandle = null;
+    }
+    this.turnTimerState = null;
+  }
+
+  private getOutgoingTurnTimer(): TurnTimerState | null {
+    if (!this.turnTimerState) return null;
+    return {
+      ...this.turnTimerState,
+      remainingMs: Math.max(0, this.turnTimerState.expiresAtMs - Date.now()),
+    };
+  }
+
+  private syncTurnTimer(expectedSeq: number): void {
+    if (
+      !this.lobby ||
+      !this.gameState ||
+      !this.isCurrentlyHost() ||
+      this.lobby.status !== 'playing' ||
+      this.resolvingTrick !== null ||
+      !this.lobby.turnTimerSeconds
+    ) {
+      this.clearTurnTimer();
+      return;
+    }
+
+    const state = this.gameState;
+    const totalSeconds = this.lobby.turnTimerSeconds;
+    const durationMs = totalSeconds * 1000;
+
+    let targetSeat: Seat | null | 'none' = 'none';
+    if (state.phase === 'frisch_passing') {
+      const hasPendingHuman = SEATS.some(
+        (s) =>
+          this.lobby!.seats[s].kind === 'human' &&
+          state.pendingFrischPasses[s] === null,
+      );
+      if (hasPendingHuman) {
+        targetSeat = null;
+      }
+    } else if (
+      (state.phase === 'bidding_opening' ||
+        state.phase === 'bidding_contract' ||
+        state.phase === 'trick_play') &&
+      this.lobby.seats[state.currentTurn].kind === 'human'
+    ) {
+      targetSeat = state.currentTurn;
+    }
+
+    if (targetSeat === 'none') {
+      this.clearTurnTimer();
+      return;
+    }
+
+    // Keep existing Frisch timer running when another human still needs to pass
+    if (
+      targetSeat === null &&
+      this.turnTimerState !== null &&
+      this.turnTimerState.seat === null &&
+      this.turnTimerHandle !== null
+    ) {
+      this.clearTurnTimerOnly();
+      const remainingMs = Math.max(0, this.turnTimerState.expiresAtMs - Date.now());
+      this.turnTimerHandle = setTimeout(() => {
+        this.handleTurnTimeout(expectedSeq, null);
+      }, remainingMs);
+      return;
+    }
+
+    this.clearTurnTimer();
+    const expiresAtMs = Date.now() + durationMs;
+    this.turnTimerState = {
+      totalSeconds,
+      remainingMs: durationMs,
+      seat: targetSeat,
+      expiresAtMs,
+    };
+    this.turnTimerHandle = setTimeout(() => {
+      this.handleTurnTimeout(expectedSeq, targetSeat);
+    }, durationMs);
+  }
+
+  private clearTurnTimerOnly(): void {
+    if (this.turnTimerHandle !== null) {
+      clearTimeout(this.turnTimerHandle);
+      this.turnTimerHandle = null;
+    }
+  }
+
+  private handleTurnTimeout(expectedSeq: number, targetSeat: Seat | null): void {
+    this.turnTimerHandle = null;
+    if (
+      !this.isCurrentlyHost() ||
+      !this.gameState ||
+      !this.lobby ||
+      this.lobby.status !== 'playing' ||
+      this.resolvingTrick !== null ||
+      this.viewSeq !== expectedSeq
+    ) {
+      return;
+    }
+
+    const aiConfig = resolveAiConfig(
+      { ...DEFAULT_AI_DIFFICULTY, preset: 'easy' },
+      DEFAULT_AI_CONFIG,
+    );
+
+    if (targetSeat === null && this.gameState.phase === 'frisch_passing') {
+      const pendingHumans = SEATS.filter(
+        (s) =>
+          this.lobby!.seats[s].kind === 'human' &&
+          this.gameState!.pendingFrischPasses[s] === null,
+      );
+      if (pendingHumans.length === 0) return;
+
+      for (const seat of pendingHumans) {
+        if (!this.gameState || this.gameState.phase !== 'frisch_passing') break;
+        if (this.gameState.pendingFrischPasses[seat] !== null) continue;
+        const aiAction = computeAiAction(getPlayerView(this.gameState, seat), aiConfig);
+        this.hostApplyAction(
+          aiAction,
+          '⏱ נגמר הזמן לפריש — הועברו 3 קלפים אוטומטית',
+        );
+      }
+      return;
+    }
+
+    if (
+      targetSeat !== null &&
+      this.gameState.currentTurn === targetSeat &&
+      this.lobby.seats[targetSeat].kind === 'human' &&
+      (this.gameState.phase === 'bidding_opening' ||
+        this.gameState.phase === 'bidding_contract' ||
+        this.gameState.phase === 'trick_play')
+    ) {
+      const occ = this.lobby.seats[targetSeat];
+      const playerName = occ.kind === 'human' ? occ.name : `מושב ${targetSeat + 1}`;
+      const aiAction = computeAiAction(
+        getPlayerView(this.gameState, targetSeat),
+        aiConfig,
+      );
+      this.hostApplyAction(
+        aiAction,
+        `⏱ נגמר הזמן של ${playerName} — בוצע מהלך אוטומטי`,
+      );
+    }
+  }
+
   private clearTimers(): void {
     if (this.botTimer !== null) {
       clearTimeout(this.botTimer);
@@ -188,6 +346,7 @@ export class MultiplayerRoomManager {
       clearTimeout(this.trickTimer);
       this.trickTimer = null;
     }
+    this.clearTurnTimer();
     if (this.helloRetryTimer !== null) {
       clearInterval(this.helloRetryTimer);
       this.helloRetryTimer = null;
@@ -283,6 +442,7 @@ export class MultiplayerRoomManager {
     customRoomCode?: string,
     initialSettings: GameSettings = DEFAULT_SETTINGS,
     initialDifficulty: AiDifficultySelection = DEFAULT_AI_DIFFICULTY,
+    initialTurnTimerSeconds: number | null = DEFAULT_TURN_TIMER_SECONDS,
   ): string {
     this.leave();
 
@@ -305,6 +465,10 @@ export class MultiplayerRoomManager {
       status: 'lobby',
       settings: { ...initialSettings },
       aiDifficulty: initialDifficulty,
+      turnTimerSeconds:
+        initialTurnTimerSeconds === null || initialTurnTimerSeconds <= 0
+          ? null
+          : Math.max(5, Math.min(300, Math.round(initialTurnTimerSeconds))),
       seats: [
         {
           kind: 'human',
@@ -455,6 +619,8 @@ export class MultiplayerRoomManager {
 
     if (this.lobby.status === 'playing' && this.gameState) {
       this.maybeAdvanceAfterReady();
+      this.syncTurnTimer(this.viewSeq + 1);
+      this.broadcastViews();
       this.scheduleBotIfNeeded();
     }
   }
@@ -469,6 +635,17 @@ export class MultiplayerRoomManager {
   public updateAiDifficulty(difficulty: AiDifficultySelection): void {
     if (!this.lobby || !this.isCurrentlyHost()) return;
     this.lobby = { ...this.lobby, aiDifficulty: difficulty };
+    this.broadcastLobby();
+    this.emitSnapshot();
+  }
+
+  public updateTurnTimer(seconds: number | null): void {
+    if (!this.lobby || !this.isCurrentlyHost()) return;
+    const normalized =
+      seconds === null || seconds <= 0
+        ? null
+        : Math.max(5, Math.min(300, Math.round(seconds)));
+    this.lobby = { ...this.lobby, turnTimerSeconds: normalized };
     this.broadcastLobby();
     this.emitSnapshot();
   }
@@ -501,6 +678,7 @@ export class MultiplayerRoomManager {
     this.lastNotice = null;
     this.gameState = createGame(this.lobby.settings, this.seedProvider());
     this.broadcastLobby();
+    this.syncTurnTimer(this.viewSeq + 1);
     this.broadcastViews();
     this.scheduleBotIfNeeded();
   }
@@ -689,7 +867,7 @@ export class MultiplayerRoomManager {
     this.broadcastLobby();
   }
 
-  private hostApplyAction(action: GameAction): void {
+  private hostApplyAction(action: GameAction, notice?: string): void {
     if (!this.gameState || !this.lobby) return;
     if (this.resolvingTrick !== null && action.type === 'playCard') return;
 
@@ -716,10 +894,12 @@ export class MultiplayerRoomManager {
 
       if (this.trickPauseMs > 0) {
         this.resolvingTrick = completed;
-        this.broadcastViews();
+        this.clearTurnTimer();
+        this.broadcastViews(notice);
         this.trickTimer = setTimeout(() => {
           this.trickTimer = null;
           this.resolvingTrick = null;
+          this.syncTurnTimer(this.viewSeq + 1);
           this.broadcastViews();
           this.scheduleBotIfNeeded();
         }, this.trickPauseMs);
@@ -727,7 +907,8 @@ export class MultiplayerRoomManager {
       }
     }
 
-    this.broadcastViews();
+    this.syncTurnTimer(this.viewSeq + 1);
+    this.broadcastViews(notice);
     this.scheduleBotIfNeeded();
   }
 
@@ -853,6 +1034,7 @@ export class MultiplayerRoomManager {
       checkpoint,
       seq: this.viewSeq,
       resolvingTrick: this.resolvingTrick,
+      turnTimer: this.getOutgoingTurnTimer(),
       ...(notice ? { notice } : {}),
     };
 
@@ -952,6 +1134,12 @@ export class MultiplayerRoomManager {
     this.view = data.view;
     this.lastCheckpoint = data.checkpoint;
     this.resolvingTrick = data.resolvingTrick;
+    this.turnTimerState = data.turnTimer
+      ? {
+          ...data.turnTimer,
+          expiresAtMs: Date.now() + Math.max(0, data.turnTimer.remainingMs),
+        }
+      : null;
     if (data.notice) {
       this.lastNotice = data.notice;
     }
@@ -1063,6 +1251,7 @@ export class MultiplayerRoomManager {
         this.lastCheckpoint.phase === 'bidding_opening'
           ? `המארח התנתק — ${myName} קיבל את האירוח והסיבוב חולק מחדש!`
           : `המארח התנתק — ${myName} קיבל את האירוח!`;
+      this.syncTurnTimer(this.viewSeq + 1);
       this.broadcastViews(notice);
       this.scheduleBotIfNeeded();
     } else {

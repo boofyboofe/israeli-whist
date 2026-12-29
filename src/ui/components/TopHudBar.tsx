@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import type { PlayerView } from '../../engine';
+import type { TurnTimerState } from '../../multiplayer';
 import { getTrumpColor, TRUMP_NAMES_HE, TRUMP_SYMBOLS } from '../state/constants';
 
 interface RoomBadgeProps {
@@ -11,6 +13,7 @@ interface TopHudBarProps {
   view: PlayerView;
   fourColorDeck: boolean;
   roomBadge?: RoomBadgeProps;
+  turnTimer?: TurnTimerState | null;
   onOpenScoreboard: () => void;
   onOpenSettings: () => void;
 }
@@ -43,10 +46,39 @@ export function TopHudBar({
   view,
   fourColorDeck,
   roomBadge,
+  turnTimer = null,
   onOpenScoreboard,
   onOpenSettings,
 }: TopHudBarProps) {
   const bidSum = view.bids.reduce<number>((acc, b) => acc + (b ?? 0), 0);
+  const [now, setNow] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!turnTimer) return;
+    setNow(Date.now());
+    const id = window.setInterval(() => {
+      setNow(Date.now());
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [turnTimer?.expiresAtMs, turnTimer?.totalSeconds, turnTimer?.seat]);
+
+  const remainingMs = turnTimer ? Math.max(0, turnTimer.expiresAtMs - now) : 0;
+  const remainingSec = Math.ceil(remainingMs / 1000);
+  const timerPct = turnTimer
+    ? Math.min(100, Math.max(0, (remainingMs / (turnTimer.totalSeconds * 1000)) * 100))
+    : 0;
+  const isMyTimer =
+    turnTimer !== null && (turnTimer.seat === null || turnTimer.seat === view.mySeat);
+  const timerUrgencyClass =
+    turnTimer === null
+      ? ''
+      : remainingSec <= 5
+        ? 'hud-timer--urgent'
+        : remainingSec <= 10
+          ? 'hud-timer--warn'
+          : isMyTimer
+            ? 'hud-timer--mine'
+            : '';
 
   return (
     <header className="top-hud" data-testid="top-hud">
@@ -113,6 +145,23 @@ export function TopHudBar({
             </>
           )}
         </div>
+
+        {turnTimer && (
+          <div
+            className={`hud-box hud-turn-timer ${timerUrgencyClass}`}
+            data-testid="hud-turn-timer"
+            role="timer"
+            aria-label={`זמן שנותר לתור: ${remainingSec} שניות`}
+          >
+            <span aria-hidden="true">⏱</span>
+            <span className="ltr-num mono-num">{remainingSec}s</span>
+            <span
+              className="hud-timer-bar"
+              style={{ width: `${timerPct.toFixed(1)}%` }}
+              aria-hidden="true"
+            />
+          </div>
+        )}
       </div>
 
       <div className="hud-group hud-group--center">

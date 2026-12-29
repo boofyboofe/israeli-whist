@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { BidAction, Card, CompletedTrick, GameAction, PlayerView, Seat } from '../../engine';
+import type { TurnTimerState } from '../../multiplayer';
 import type { TrickResolutionPhase } from '../state/useGameController';
 import type { AiDifficultySelection } from '../../ai';
 import { TopHudBar } from './TopHudBar';
@@ -30,6 +31,7 @@ interface GameTableProps {
   seatBadges?: Partial<Record<Seat, 'host' | 'bot' | 'disconnected'>>;
   onReplaceWithBot?: (seat: Seat) => void;
   roomBadge?: { roomCode: string; isHost: boolean; onCopyInvite: () => void };
+  turnTimer?: TurnTimerState | null;
   roundReadyState?: { readyCount: number; totalHumans: number; isReady: boolean };
   isMultiplayerGuest?: boolean;
   onDispatchAction: (action: GameAction) => void;
@@ -57,6 +59,7 @@ export function GameTable({
   seatBadges,
   onReplaceWithBot,
   roomBadge,
+  turnTimer,
   roundReadyState,
   isMultiplayerGuest = false,
   onDispatchAction,
@@ -165,6 +168,7 @@ export function GameTable({
         view={view}
         fourColorDeck={fourColorDeck}
         roomBadge={roomBadge}
+        turnTimer={turnTimer}
         onOpenScoreboard={() => setShowScoreboard(true)}
         onOpenSettings={() => setShowSettings(true)}
       />

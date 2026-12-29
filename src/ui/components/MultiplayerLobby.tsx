@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { DEFAULT_SETTINGS, SEATS, type GameSettings, type Seat } from '../../engine';
 import { AI_DIFFICULTY_META, DEFAULT_AI_DIFFICULTY, type AiDifficultyPreset } from '../../ai';
+import { TURN_TIMER_PRESETS } from '../../multiplayer';
 import type { MultiplayerController } from '../state/useMultiplayerController';
 
 interface MultiplayerLobbyProps {
@@ -509,6 +510,31 @@ export function MultiplayerLobby({
                     {meta.label}
                   </button>
                 ))}
+              </div>
+
+              <div className="mp-timer-row" role="group" aria-label="טיימר לתור">
+                <span className="mp-timer-label">⏱ טיימר:</span>
+                {TURN_TIMER_PRESETS.map((sec) => {
+                  const isActive = lobby.turnTimerSeconds === sec;
+                  const testId = sec === null ? 'mp-timer-off' : `mp-timer-${sec}`;
+                  return (
+                    <button
+                      key={sec === null ? 'off' : sec}
+                      type="button"
+                      data-testid={testId}
+                      aria-pressed={isActive}
+                      disabled={!snapshot.isHost}
+                      className={`balatro-btn balatro-btn--sm mp-timer-btn ${
+                        isActive ? 'balatro-btn--gold' : ''
+                      }`}
+                      onClick={() => mp.updateTurnTimer(sec)}
+                    >
+                      {sec === null ? 'ללא' : (
+                        <span className="ltr-num mono-num">{sec}s</span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>

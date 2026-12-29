@@ -80,6 +80,7 @@ export function App() {
               seatBadges={mp.seatBadges}
               onReplaceWithBot={mp.snapshot.isHost ? mp.replaceWithBot : undefined}
               roomBadge={mp.roomBadge}
+              turnTimer={mp.snapshot.turnTimer}
               roundReadyState={mp.roundReadyState}
               isMultiplayerGuest={!mp.snapshot.isHost}
               onDispatchAction={mp.dispatchAction}

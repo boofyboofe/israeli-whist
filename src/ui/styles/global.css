@@ -3600,6 +3600,85 @@ select {
   gap: 5px;
 }
 
+.mp-timer-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.mp-timer-label {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mp-timer-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 4px;
+  font-size: 0.75rem;
+  min-height: 26px;
+}
+
+@keyframes hud-timer-pulse {
+  0%, 100% {
+    box-shadow: 0 3px 0 var(--chip-crimson-lip), 0 0 8px rgba(254, 95, 85, 0.4);
+  }
+  50% {
+    box-shadow: 0 3px 0 var(--chip-crimson-lip), 0 0 18px rgba(254, 95, 85, 0.9);
+  }
+}
+
+.hud-turn-timer {
+  position: relative;
+  overflow: hidden;
+  padding-bottom: 5px;
+  gap: 4px;
+}
+
+.hud-timer--mine {
+  background: rgba(75, 194, 146, 0.22);
+  border-color: var(--chip-emerald);
+  color: #b8f9dd;
+  box-shadow: 0 3px 0 var(--chip-emerald-lip), 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.hud-timer--warn {
+  background: rgba(245, 184, 46, 0.26);
+  border-color: var(--chip-gold);
+  color: #ffe8a3;
+  box-shadow: 0 3px 0 var(--chip-gold-lip), 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.hud-timer--urgent {
+  background: rgba(254, 95, 85, 0.3);
+  border-color: var(--chip-crimson);
+  color: #ffd0cd;
+  animation: hud-timer-pulse 0.8s ease-in-out infinite;
+}
+
+.hud-timer-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: currentColor;
+  opacity: 0.85;
+  transition: width 180ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-timer--urgent {
+    animation: none;
+  }
+  .hud-timer-bar {
+    transition: none;
+  }
+}
+
 .mp-start-cta {
   display: inline-flex;
   align-items: center;

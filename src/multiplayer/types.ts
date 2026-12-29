@@ -24,6 +24,13 @@ export type SeatOccupant =
       readonly kind: 'empty';
     };
 
+export interface TurnTimerState {
+  readonly totalSeconds: number;
+  readonly remainingMs: number;
+  readonly seat: Seat | null; // null during simultaneous Frisch passing
+  readonly expiresAtMs: number;
+}
+
 export interface LobbyState {
   readonly roomCode: string;
   readonly hostSeat: Seat;
@@ -32,6 +39,7 @@ export interface LobbyState {
   readonly status: 'lobby' | 'playing';
   readonly settings: GameSettings;
   readonly aiDifficulty: AiDifficultySelection;
+  readonly turnTimerSeconds: number | null;
   readonly seats: readonly [SeatOccupant, SeatOccupant, SeatOccupant, SeatOccupant];
   readonly readyForNextRound: readonly Seat[];
 }
@@ -49,6 +57,7 @@ export interface MultiplayerRoomSnapshot {
   readonly lobby: LobbyState | null;
   readonly view: PlayerView | null;
   readonly resolvingTrick: CompletedTrick | null;
+  readonly turnTimer: TurnTimerState | null;
   readonly lastNotice: string | null;
   readonly error: string | null;
 }
@@ -70,6 +79,7 @@ export type SeatReqPayload =
   | { readonly type: 'toggle_bot'; readonly seat: Seat }
   | { readonly type: 'update_settings'; readonly settings: GameSettings }
   | { readonly type: 'update_difficulty'; readonly difficulty: AiDifficultySelection }
+  | { readonly type: 'update_turn_timer'; readonly turnTimerSeconds: number | null }
   | { readonly type: 'set_name'; readonly name: string }
   | { readonly type: 'start_game' }
   | { readonly type: 'play_again' };
@@ -79,6 +89,7 @@ export interface ViewSyncPayload {
   readonly checkpoint: MatchCheckpoint;
   readonly seq: number;
   readonly resolvingTrick: CompletedTrick | null;
+  readonly turnTimer: TurnTimerState | null;
   readonly notice?: string;
 }
 

@@ -14,7 +14,9 @@ export {
 } from './transport';
 
 export {
+  DEFAULT_TURN_TIMER_SECONDS,
   MultiplayerRoomManager,
+  TURN_TIMER_PRESETS,
   generateRoomCode,
   normalizeRoomCode,
   type MultiplayerRoomManagerOptions,
@@ -32,5 +34,6 @@ export type {
   ReadyPayload,
   SeatOccupant,
   SeatReqPayload,
+  TurnTimerState,
   ViewSyncPayload,
 } from './types';
