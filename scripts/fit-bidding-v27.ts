@@ -80,8 +80,12 @@ function estimatePDownCalibrated(
   return 1.0 / (1.0 + Math.exp(diff * 0.9));
 }
 
-function collectSamples(rounds: number, baseSeed: number): HandSample[] {
-  const model = getAiModel('v26-gibbs-mcmc-64w');
+function collectSamples(
+  rounds: number,
+  baseSeed: number,
+  modelId: string = 'v26-gibbs-mcmc-64w',
+): HandSample[] {
+  const model = getAiModel(modelId);
   const rawCfg = {
     ...BASELINE_AI_CONFIG,
     dataCalibratedBidding: false,
@@ -622,15 +626,16 @@ function fitZeroWithCV(samples: HandSample[], lambda: number) {
 function main(): void {
   const argv = process.argv.slice(2);
   if (argv[0] === '--worker-collect') {
-    const [, roundsStr, seedStr, outFile] = argv;
+    const [, roundsStr, seedStr, outFile, modelId] = argv;
     const rounds = Number(roundsStr);
     const seed = Number(seedStr);
+    const effectiveModelId = modelId ?? 'v26-gibbs-mcmc-64w';
     const t0 = Date.now();
-    const samples = collectSamples(rounds, seed);
+    const samples = collectSamples(rounds, seed, effectiveModelId);
     mkdirSync(dirname(resolve(outFile)), { recursive: true });
     writeFileSync(resolve(outFile), JSON.stringify(samples), 'utf-8');
     console.log(
-      `[Collect] rounds=${rounds} seed=${seed} samples=${samples.length} -> ${outFile} (${((Date.now() - t0) / 1000).toFixed(1)}s)`,
+      `[Collect ${effectiveModelId}] rounds=${rounds} seed=${seed} samples=${samples.length} -> ${outFile} (${((Date.now() - t0) / 1000).toFixed(1)}s)`,
     );
     return;
   }

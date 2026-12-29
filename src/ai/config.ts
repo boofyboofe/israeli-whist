@@ -69,6 +69,8 @@ export interface AiConfig {
   readonly cvarAndSmartRolloutV30: boolean;
   /** v31: Two-stage EV-based Frisch passing over 4 representative unseen 3-card packets using trickEstimator. */
   readonly evModelFrischV31: boolean;
+  /** v33: Table-conditioned multivariate Ridge/Logistic bidding model retrained on 600 v31-ev-frisch rounds. */
+  readonly tableConditionedBiddingV33: boolean;
   /** Optional custom depth override: max canonical worlds generated/used. */
   readonly worldCountOverride?: number;
   /** Optional custom depth override: remaining tricks threshold to enter exact MaxN solver. */
@@ -112,6 +114,7 @@ export const BASELINE_AI_CONFIG: AiConfig = {
   enhancedGibbsPosterior: false,
   cvarAndSmartRolloutV30: false,
   evModelFrischV31: false,
+  tableConditionedBiddingV33: false,
 };
 
 /**

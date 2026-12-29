@@ -61,6 +61,12 @@ describe('AI Model Registry & Default Selection', () => {
     expect(ids).toContain('v29-enhanced-gibbs');
     expect(ids).toContain('v30-cvar-rollout');
     expect(ids).toContain('v31-ev-frisch');
+    expect(ids).toContain('v32a-exit-match');
+    expect(ids).toContain('v32b-last-bidder');
+    expect(ids).toContain('v32c-match-bidding');
+    expect(ids).toContain('v32d-disrupt-rollout');
+    expect(ids).toContain('v33-retrained-bidding');
+    expect(ids).toContain('v33b-combo-tactics');
   });
 
   it('defaults to the empirically winning v31-ev-frisch configuration', () => {
@@ -81,6 +87,7 @@ describe('AI Model Registry & Default Selection', () => {
     expect(DEFAULT_AI_CONFIG.enhancedGibbsPosterior).toBe(true);
     expect(DEFAULT_AI_CONFIG.cvarAndSmartRolloutV30).toBe(true);
     expect(DEFAULT_AI_CONFIG.evModelFrischV31).toBe(true);
+    expect(DEFAULT_AI_CONFIG.tableConditionedBiddingV33).toBe(false);
     expect(DEFAULT_AI_CONFIG.deterministicWorldSampling).toBe(false);
     expect(DEFAULT_AI_CONFIG.fastIterativeMaxN).toBe(false);
     expect(DEFAULT_AI_CONFIG.fastCanonicalMaxN).toBe(false);

@@ -210,7 +210,8 @@ export function chooseBid(
   const useTableAware = config.tableAwareBidding;
   const useCalibratedRollout = config.calibratedRolloutBidding;
   const usePositional = config.positionalAndLastBidderBidding;
-  const useTableV27 = config.tableConditionedBiddingV27;
+  const useTableV27 =
+    config.tableConditionedBiddingV27 || config.tableConditionedBiddingV33;
   const useHandAwarePDown = calibrated || useTableV27;
   const dealsOverride = config.biddingDealsOverride;
   const legalActions = getLegalBidActions(view, view.mySeat);
